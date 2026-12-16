@@ -860,6 +860,25 @@
 
   // ------------------------------------------------------------ 批量执行
 
+  async function checkUpdate() {
+    var btn = $('#btn-check-update'); if (btn) btn.disabled = true;
+    try {
+      var j = await post('/api/check_update', {});
+      if (!j.ok) { toast(j.error || '检查更新失败', 'err'); return; }
+      if (!j.has_update) { toast('已是最新版本 v' + j.current); return; }
+      var lines = '发现新版本 ' + j.latest + '（当前 ' + j.current + '）\n' + String(j.notes || '').split('\n').slice(0, 5).join('\n');
+      var ok = window.confirm(lines + '\n\n点「确定」打开发布页去下载（' + (j.html_url || j.asset_url || '') + '）');
+      if (ok) {
+        try { window.open(j.html_url || j.asset_url, '_blank'); } catch (e) {}
+        try { if (navigator.clipboard) navigator.clipboard.writeText(j.html_url || j.asset_url); } catch (e) {}
+      }
+      toast('发现新版本 v' + j.latest + ' → 去 Releases 下载');
+    } catch (e) {
+      toast('检查更新失败: ' + e.message, 'err');
+    }
+    if (btn) btn.disabled = false;
+  }
+
   function showLog(line) {
     var box = $('#log-box');
     var t = new Date().toLocaleTimeString('zh-CN', { hour12: false });
@@ -1040,6 +1059,7 @@
     });
 
     $('#btn-settings').addEventListener('click', openSettings);
+    $('#btn-check-update').addEventListener('click', checkUpdate);
     $('#btn-side-add').addEventListener('click', openSettings);
     $('#side-account-list').addEventListener('click', function (e) {
       var b = e.target && e.target.closest ? e.target.closest('.side-account') : null;
