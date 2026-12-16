@@ -13,7 +13,7 @@ Steam 社区市场库存的批量上架 / 改价 / 下架 Windows 桌面工具�
 
 ## 下载
 
-到 [Releases](../../releases) 下载 `Steam批量上架工具.exe`，双击运行（Windows 10/11；WebView2 通常系统自带）。
+到 [Releases](../../releases) 下载 `Steam-Inventory-Manager-v1.0.0.exe`，双击运行（Windows 10/11；WebView2 通常系统自带）。
 
 ## 从源码运行
 
