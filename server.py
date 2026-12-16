@@ -27,6 +27,7 @@ from urllib.request import Request, urlopen
 
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("SMB_PORT", "3187"))
+APP_VERSION = "1.0.0"
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
 
@@ -1086,6 +1087,53 @@ def api_extra_account(body):
     return {"ok": True, "steamid": sid}
 
 
+def _version_tuple(s):
+    return tuple(int(x) for x in re.findall(r"\d+", str(s or ""))[:4]) or (0,)
+
+
+def _update_sources():
+    """检查更新的地址：update_sources.json 可写 github/gitee 的 owner/repo。"""
+    cfg = {}
+    try:
+        cfg = json.load(open(os.path.join(_app_dir(), "update_sources.json"), "r", encoding="utf-8")) or {}
+    except Exception:
+        pass
+    srcs = []
+    g = str(cfg.get("gitee") or "").strip()
+    if g:
+        srcs.append(("gitee", "https://gitee.com/api/v5/repos/%s/releases/latest" % g))
+    gh = str(cfg.get("github") or "").strip() or "Drloudx/steam-inventory-manager"
+    srcs.append(("github", "https://api.github.com/repos/%s/releases/latest" % gh))
+    return srcs
+
+
+def api_check_update(_body=None):
+    errs = []
+    for src, url in _update_sources():
+        try:
+            req = Request(url, headers={"User-Agent": "SteamInventoryManager/" + APP_VERSION,
+                                        "Accept": "application/json"})
+            with urlopen(req, timeout=8) as r:
+                data = json.loads(r.read().decode("utf-8", "replace"))
+            tag = str(data.get("tag_name") or data.get("name") or "").strip()
+            latest = re.sub(r"^[vV]", "", tag) or tag
+            assets = data.get("assets") or []
+            dl = ""
+            for a in assets:
+                if str(a.get("name") or "").lower().endswith(".exe"):
+                    dl = a.get("browser_download_url") or a.get("html_url") or ""
+                    break
+            if not dl and assets:
+                dl = assets[0].get("browser_download_url") or ""
+            return {"ok": True, "current": APP_VERSION, "latest": latest,
+                    "has_update": _version_tuple(latest) > _version_tuple(APP_VERSION),
+                    "name": data.get("name") or "", "notes": (data.get("body") or "")[:2000],
+                    "html_url": data.get("html_url") or "", "asset_url": dl, "source": src}
+        except Exception as e:
+            errs.append("%s: %s" % (src, e))
+    return {"ok": False, "current": APP_VERSION, "error": "检查更新失败：" + "；".join(errs)}
+
+
 def api_games(q):
     """从 Steam 库存页的 g_rgAppContextData 里解析该账号有库存的游戏列表。"""
     steamid = str(q.get("steamid") or "").strip()
@@ -1492,7 +1540,7 @@ class Handler(BaseHTTPRequestHandler):
             if not self._is_local_request():
                 return self._send_json(403, {"error": "forbidden"})
             if method == "GET" and path == "/api/health":
-                return self._send_json(200, {"ok": True, "name": "steam-bulk-lister", "version": "1.0.0",
+                return self._send_json(200, {"ok": True, "name": "steam-bulk-lister", "version": APP_VERSION,
                                               "pid": os.getpid(),
                                               "now": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
             if method == "GET" and path == "/api/inventory":
@@ -1531,6 +1579,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send_json(200, api_confirm_auto(body))
             if path == "/api/extraaccount":
                 return self._send_json(200, api_extra_account(body))
+            if path == "/api/check_update":
+                return self._send_json(200, api_check_update(body))
             if path == "/api/quit":
                 self._send_json(200, {"ok": True})
                 threading.Timer(0.4, _quit_app).start()
