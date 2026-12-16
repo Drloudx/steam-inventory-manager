@@ -35,6 +35,13 @@ python -m PyInstaller --noconfirm --clean --onefile --noconsole --name "Steam批
 - `public/` — 界面（index.html / app.js / style.css / pricing.js）
 - `app.ico` / `public/favicon.*` — 图标
 - `requirements.txt` — 依赖
+- `update_sources.json` — 检查更新用的仓库：`github` / `gitee` 填 `owner/repo`
+
+## 检查更新
+
+右上「检查更新」会读 GitHub Releases 的最新版（`api.github.com/repos/{github}/releases/latest`）；
+也可在 exe 同目录的 `update_sources.json` 里把 `"gitee": "owner/repo"` 填上，就会先查
+`gitee.com/api/v5/repos/{gitee}/releases/latest` 的发行版。
 
 ## 说明
 
