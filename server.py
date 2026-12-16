@@ -103,7 +103,8 @@ def steam_fetch(url, method="GET", headers=None, body=None, timeout=25):
             return r.status, r.read().decode("utf-8", "replace")
     except HTTPError as e:
         # urllib 被 Steam 429/403 时，Chrome 往往还能拿到 200（TLS/指纹差异）
-        if e.code in (429, 403, 401) and not _chrome_preferred:
+        # 429/403/401 是反爬；301/302/303/307/308 是 Steam 的跳转（urllib 不跟）——两种都走 Chrome 再取
+        if e.code in (429, 403, 401, 301, 302, 303, 307, 308) and not _chrome_preferred:
             try:
                 out = _steam_fetch_via_chrome(url, method, headers, body)
                 _chrome_preferred = True
@@ -273,7 +274,7 @@ class _ChromeFetcher:
             for k in list(hs.keys()):
                 if k.lower() == "user-agent":
                     hs.pop(k)
-            opts = {"method": method, "credentials": "include", "headers": hs}
+            opts = {"method": method, "credentials": "include", "headers": hs, "cache": "no-store"}
             if referer:
                 # 用 headers 传 Referer 会被 Chrome 当禁用头丢掉（实际 Referer 还是 _ensure 的 robots.txt）→
                 # Steam 的 sellitem 判 "Session mismatch"。要用 fetch() 的 referrer 选项才真的生效。
@@ -1092,10 +1093,11 @@ def api_games(q):
         raise ValueError("SteamID 应为 17 位数字")
     cookie = str(q.get("cookie") or "").strip()
     urls = []
+    _ts = int(time.time() * 1000)
     if cookie:
         # 带登录 Cookie 时必须走 /my/inventory：别人的（匿名）页会被 Steam 判成「私密状态」返回空数组
-        urls.append("https://steamcommunity.com/my/inventory/?l=schinese")
-    urls.append("https://steamcommunity.com/profiles/%s/inventory/?l=schinese" % quote(steamid))
+        urls.append("https://steamcommunity.com/my/inventory/?l=schinese&_=%d" % _ts)
+    urls.append("https://steamcommunity.com/profiles/%s/inventory/?l=schinese&_=%d" % (quote(steamid), _ts))
     obj = None
     last = "没能从库存页解析到 g_rgAppContextData（库存可能未公开）"
     for attempt in range(3):
