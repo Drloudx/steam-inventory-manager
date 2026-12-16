@@ -13,7 +13,7 @@ Steam 社区市场库存的批量上架 / 改价 / 下架 Windows 桌面工具�
 
 ## 下载
 
-到 [Releases](../../releases) 下载 `Steam批量上架工具.exe`，双击运行（Windows 10/11；WebView2 通常系统自带）。
+到 [Releases](../../releases) 下载 `Steam-Inventory-Manager-v1.0.0.exe`，双击运行（Windows 10/11；WebView2 通常系统自带）。
 
 ## 从源码运行
 
@@ -35,6 +35,13 @@ python -m PyInstaller --noconfirm --clean --onefile --noconsole --name "Steam批
 - `public/` — 界面（index.html / app.js / style.css / pricing.js）
 - `app.ico` / `public/favicon.*` — 图标
 - `requirements.txt` — 依赖
+- `update_sources.json` — 检查更新用的仓库：`github` / `gitee` 填 `owner/repo`
+
+## 检查更新
+
+右上「检查更新」会读 GitHub Releases 的最新版（`api.github.com/repos/{github}/releases/latest`）；
+也可在 exe 同目录的 `update_sources.json` 里把 `"gitee": "owner/repo"` 填上，就会先查
+`gitee.com/api/v5/repos/{gitee}/releases/latest` 的发行版。
 
 ## 说明
 

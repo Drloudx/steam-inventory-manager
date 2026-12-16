@@ -27,6 +27,7 @@ from urllib.request import Request, urlopen
 
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("SMB_PORT", "3187"))
+APP_VERSION = "1.0.0"
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
 
@@ -103,7 +104,8 @@ def steam_fetch(url, method="GET", headers=None, body=None, timeout=25):
             return r.status, r.read().decode("utf-8", "replace")
     except HTTPError as e:
         # urllib 被 Steam 429/403 时，Chrome 往往还能拿到 200（TLS/指纹差异）
-        if e.code in (429, 403, 401) and not _chrome_preferred:
+        # 429/403/401 是反爬；301/302/303/307/308 是 Steam 的跳转（urllib 不跟）——两种都走 Chrome 再取
+        if e.code in (429, 403, 401, 301, 302, 303, 307, 308) and not _chrome_preferred:
             try:
                 out = _steam_fetch_via_chrome(url, method, headers, body)
                 _chrome_preferred = True
@@ -273,7 +275,7 @@ class _ChromeFetcher:
             for k in list(hs.keys()):
                 if k.lower() == "user-agent":
                     hs.pop(k)
-            opts = {"method": method, "credentials": "include", "headers": hs}
+            opts = {"method": method, "credentials": "include", "headers": hs, "cache": "no-store"}
             if referer:
                 # 用 headers 传 Referer 会被 Chrome 当禁用头丢掉（实际 Referer 还是 _ensure 的 robots.txt）→
                 # Steam 的 sellitem 判 "Session mismatch"。要用 fetch() 的 referrer 选项才真的生效。
@@ -1085,6 +1087,53 @@ def api_extra_account(body):
     return {"ok": True, "steamid": sid}
 
 
+def _version_tuple(s):
+    return tuple(int(x) for x in re.findall(r"\d+", str(s or ""))[:4]) or (0,)
+
+
+def _update_sources():
+    """检查更新的地址：update_sources.json 可写 github/gitee 的 owner/repo。"""
+    cfg = {}
+    try:
+        cfg = json.load(open(os.path.join(_app_dir(), "update_sources.json"), "r", encoding="utf-8")) or {}
+    except Exception:
+        pass
+    srcs = []
+    g = str(cfg.get("gitee") or "").strip()
+    if g:
+        srcs.append(("gitee", "https://gitee.com/api/v5/repos/%s/releases/latest" % g))
+    gh = str(cfg.get("github") or "").strip() or "Drloudx/steam-inventory-manager"
+    srcs.append(("github", "https://api.github.com/repos/%s/releases/latest" % gh))
+    return srcs
+
+
+def api_check_update(_body=None):
+    errs = []
+    for src, url in _update_sources():
+        try:
+            req = Request(url, headers={"User-Agent": "SteamInventoryManager/" + APP_VERSION,
+                                        "Accept": "application/json"})
+            with urlopen(req, timeout=8) as r:
+                data = json.loads(r.read().decode("utf-8", "replace"))
+            tag = str(data.get("tag_name") or data.get("name") or "").strip()
+            latest = re.sub(r"^[vV]", "", tag) or tag
+            assets = data.get("assets") or []
+            dl = ""
+            for a in assets:
+                if str(a.get("name") or "").lower().endswith(".exe"):
+                    dl = a.get("browser_download_url") or a.get("html_url") or ""
+                    break
+            if not dl and assets:
+                dl = assets[0].get("browser_download_url") or ""
+            return {"ok": True, "current": APP_VERSION, "latest": latest,
+                    "has_update": _version_tuple(latest) > _version_tuple(APP_VERSION),
+                    "name": data.get("name") or "", "notes": (data.get("body") or "")[:2000],
+                    "html_url": data.get("html_url") or "", "asset_url": dl, "source": src}
+        except Exception as e:
+            errs.append("%s: %s" % (src, e))
+    return {"ok": False, "current": APP_VERSION, "error": "检查更新失败：" + "；".join(errs)}
+
+
 def api_games(q):
     """从 Steam 库存页的 g_rgAppContextData 里解析该账号有库存的游戏列表。"""
     steamid = str(q.get("steamid") or "").strip()
@@ -1092,10 +1141,11 @@ def api_games(q):
         raise ValueError("SteamID 应为 17 位数字")
     cookie = str(q.get("cookie") or "").strip()
     urls = []
+    _ts = int(time.time() * 1000)
     if cookie:
         # 带登录 Cookie 时必须走 /my/inventory：别人的（匿名）页会被 Steam 判成「私密状态」返回空数组
-        urls.append("https://steamcommunity.com/my/inventory/?l=schinese")
-    urls.append("https://steamcommunity.com/profiles/%s/inventory/?l=schinese" % quote(steamid))
+        urls.append("https://steamcommunity.com/my/inventory/?l=schinese&_=%d" % _ts)
+    urls.append("https://steamcommunity.com/profiles/%s/inventory/?l=schinese&_=%d" % (quote(steamid), _ts))
     obj = None
     last = "没能从库存页解析到 g_rgAppContextData（库存可能未公开）"
     for attempt in range(3):
@@ -1490,7 +1540,7 @@ class Handler(BaseHTTPRequestHandler):
             if not self._is_local_request():
                 return self._send_json(403, {"error": "forbidden"})
             if method == "GET" and path == "/api/health":
-                return self._send_json(200, {"ok": True, "name": "steam-bulk-lister", "version": "1.0.0",
+                return self._send_json(200, {"ok": True, "name": "steam-bulk-lister", "version": APP_VERSION,
                                               "pid": os.getpid(),
                                               "now": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
             if method == "GET" and path == "/api/inventory":
@@ -1529,6 +1579,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send_json(200, api_confirm_auto(body))
             if path == "/api/extraaccount":
                 return self._send_json(200, api_extra_account(body))
+            if path == "/api/check_update":
+                return self._send_json(200, api_check_update(body))
             if path == "/api/quit":
                 self._send_json(200, {"ok": True})
                 threading.Timer(0.4, _quit_app).start()
