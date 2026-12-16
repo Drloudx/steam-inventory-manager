@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Steam 库存管理</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="alternate icon" href="/favicon.ico" sizes="any">
+<script>
+  try { var _t = localStorage.getItem('smb-theme'); if (_t) document.documentElement.setAttribute('data-theme', _t); } catch (e) {}
+</script>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<!-- 所有图标都用这套手绘 16×16 线稿 SVG，不用 emoji -->
+<svg xmlns="http://www.w3.org/2000/svg" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true">
+  <symbol id="i-bolt" viewBox="0 0 16 16"><path d="M9.3 1.8 3.5 9.1h3.7l-.8 5.1 6.2-7.7H8.8l.5-4.7Z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-play" viewBox="0 0 16 16"><path d="M5 3.4 12 8l-7 4.6V3.4Z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 16 16"><rect x="3.5" y="3.5" width="9" height="9" rx="1.6" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 16 16"><path d="M13.2 9.6A5.6 5.6 0 0 1 6.4 2.8a5.7 5.7 0 1 0 6.8 6.8Z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.8"/><path d="M8 1.6v1.8M8 12.6v1.8M1.6 8h1.8M12.6 8h1.8M3.5 3.5l1.3 1.3M11.2 11.2l1.3 1.3M12.5 3.5l-1.3 1.3M4.8 11.2l-1.3 1.3"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 16 16"><path d="M13.1 8a5.1 5.1 0 1 1-1.5-3.6M13.1 2.8v3.1h-3.1"/></symbol>
+  <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4"/><path d="m10.1 10.1 3.2 3.2"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.7 3.7l1.1 1.1M11.2 11.2l1.1 1.1M12.3 3.7l-1.1 1.1M4.8 11.2l-1.1 1.1"/></symbol>
+  <symbol id="i-check" viewBox="0 0 16 16"><path d="M3.2 8.3 6.3 11.4 12.8 4.8"/></symbol>
+  <symbol id="i-x" viewBox="0 0 16 16"><path d="M4.2 4.2l7.6 7.6M11.8 4.2l-7.6 7.6"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.4"/><path d="M8 4.8v3.4l2.2 1.4"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 16 16"><path d="M3.3 5.1h9.4M6.4 5.1V3.95c0-.5.4-.9.9-.9h1.4c.5 0 .9.4.9.9V5.1M4.7 5.1l.62 7.15c.05.6.55 1.05 1.15 1.05h3.06c.6 0 1.1-.45 1.15-1.05L11.3 5.1M6.85 7.5v3.5M9.15 7.5v3.5"/></symbol>
+  <symbol id="i-box" viewBox="0 0 16 16"><path d="M2.8 5.3 8 2.6l5.2 2.7v5.4L8 13.4l-5.2-2.7V5.3Z"/><path d="M2.8 5.3 8 8l5.2-2.7M8 8v5.4"/></symbol>
+  <symbol id="i-up" viewBox="0 0 16 16"><path d="M8 12.5V3.5M4.3 7.2 8 3.5l3.7 3.7"/></symbol>
+  <symbol id="i-down" viewBox="0 0 16 16"><path d="M8 3.5v9M4.3 8.8 8 12.5l3.7-3.7"/></symbol>
+  <symbol id="i-power" viewBox="0 0 16 16"><path d="M8 1.8v5.2"/><path d="M4.5 4.3a5.1 5.1 0 1 0 7 0"/></symbol>
+</svg>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 40 40">
+        <defs>
+          <linearGradient id="bm-g" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#7dd3fc"/><stop offset="1" stop-color="#3b82f6"/>
+          </linearGradient>
+        </defs>
+        <rect x="3" y="5" width="34" height="30" rx="10" fill="url(#bm-g)"/>
+        <path d="M10 17c2-5 7-8 12-7 4 .8 7 3.6 8 7" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round" opacity=".9"/>
+        <circle cx="15.5" cy="21" r="1.9" fill="#0b1a2b"/><circle cx="24.5" cy="21" r="1.9" fill="#0b1a2b"/>
+        <path d="M16.5 26c2 1.8 5 1.8 7 0" stroke="#0b1a2b" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+        <path d="M30 7l1.4 3.1 3.1 1.4-3.1 1.4L30 16l-1.4-3.1-3.1-1.4 3.1-1.4L30 7Z" fill="#fde68a"/>
+      </svg>
+    </div>
+    <div>
+      <div class="brand-title">Steam 库存管理</div>
+      <div class="brand-sub">批量挂单 · 批量下架 · 本机账号一键读取</div>
+    </div>
+  </div>
+  <div class="top-actions">
+    <button id="btn-theme" class="btn ghost theme-toggle" type="button" title="切换深色 / 浅色">
+      <svg class="i theme-ico-moon"><use href="#i-moon"></use></svg>
+      <svg class="i theme-ico-sun"><use href="#i-sun"></use></svg>
+      <span id="theme-label">深色</span>
+    </button>
+    <span id="conn-pill" class="pill pill-off">未连接</span>
+    <button id="btn-settings" class="btn ghost" type="button">
+      <svg class="i"><use href="#i-gear"></use></svg><span>连接设置</span>
+    </button>
+    <button id="btn-quit" class="btn ghost" type="button" title="退出本地服务">
+      <svg class="i"><use href="#i-power"></use></svg><span>退出</span>
+    </button>
+  </div>
+</header>
+
+<div class="page-grid">
+  <aside class="account-side" id="account-side">
+    <div class="side-head">
+      <div class="side-title">账号管理 <span id="side-account-count" class="badge">0</span></div>
+      <button id="btn-side-add" class="btn sm ghost" type="button" title="打开连接设置">＋</button>
+    </div>
+    <div id="side-account-list" class="side-account-list">
+      <div class="side-empty">点「一键获取本机 Steam 账号」</div>
+    </div>
+    <div class="side-foot">点卡片切换账号 · 绿点＝已绑 Cookie</div>
+  </aside>
+
+<main>
+
+  <section class="card" id="card-account">
+    <div class="card-head">
+      <div class="heading"><span class="step">1</span><h2>账号 / 库存</h2></div>
+      <span class="muted" id="account-hint">点「一键获取本机 Steam 账号」→ 选游戏 → 自动加载并查价</span>
+    </div>
+    <div class="localsteam-row">
+      <button id="btn-localsteam" class="btn primary glow" type="button">
+        <svg class="i"><use href="#i-bolt"></use></svg><span>一键获取本机 Steam 账号</span>
+      </button>
+      <select id="inp-local-account" title="本机 Steam 登录过的账号"><option value="">读取中…</option></select>
+      <span id="localsteam-status" class="status-text"></span>
+    </div>
+    <div class="form-row">
+      <label class="field field-game">游戏 <select id="inp-game" title="选择要操作的库存所属游戏"><option value="">— 先一键获取 —</option></select></label>
+      <label class="field">SteamID <input id="inp-steamid" type="text" value="" spellcheck="false"></label>
+      <label class="field">AppID <input id="inp-appid" type="text" value="" spellcheck="false"></label>
+      <label class="field">ContextID <input id="inp-contextid" type="text" value="2" spellcheck="false"></label>
+      <button id="btn-load" class="btn" type="button"><svg class="i"><use href="#i-box"></use></svg><span>加载库存</span></button>
+      <span id="load-status" class="status-text"></span>
+    </div>
+  </section>
+
+  <section class="card" id="card-rule">
+    <div class="card-head">
+      <div class="heading"><span class="step">2</span><h2>定价规则</h2></div>
+      <span class="muted">按「买家支付」价算 · 你到手 = 买家支付 − Steam 5% − 游戏 10%</span>
+    </div>
+    <div class="rule-row">
+      <label class="radio-card">
+        <input type="radio" name="pricemode" value="discount" checked>
+        <span class="radio-top"><span class="radio-dot"></span><span class="radio-title">按最低在售价折扣</span></span>
+        <span class="radio-formula">最低出售价 × (1 − <input id="inp-discount" type="number" min="0" max="99" step="1" value="20"> %)</span>
+        <span class="radio-foot">例：最低 ¥15.00 → 买家支付 ¥12.00</span>
+      </label>
+      <label class="radio-card">
+        <input type="radio" name="pricemode" value="buy">
+        <span class="radio-top"><span class="radio-dot"></span><span class="radio-title">按最高求购价</span></span>
+        <span class="radio-formula">最高求购价 × (1 + <input id="inp-buyoffset" type="number" min="0" max="500" step="1" value="0"> %)</span>
+        <span class="radio-foot">按当前最高求购价出货；无求购时按最低在售价兜底</span>
+      </label>
+      <label class="radio-card">
+        <input type="radio" name="pricemode" value="fixed">
+        <span class="radio-top"><span class="radio-dot"></span><span class="radio-title">固定价</span></span>
+        <span class="radio-formula">¥ <input id="inp-fixed" type="number" min="0.01" step="0.01" value="1.00"></span>
+        <span class="radio-foot">所有已选物品统一使用这个买家支付价</span>
+      </label>
+    </div>
+    <div class="rule-example" id="rule-example"></div>
+  </section>
+
+  <section class="card" id="card-list">
+    <div class="card-head">
+      <div class="heading"><span class="step">3</span><h2>库存清单</h2><span id="count-badge" class="badge">0</span></div>
+      <div class="toolbar">
+        <span class="search-box"><svg class="i"><use href="#i-search"></use></svg><input id="inp-search" type="search" placeholder="搜索物品名…"></span>
+        <button id="btn-refresh-prices" class="btn sm" type="button"><svg class="i"><use href="#i-refresh"></use></svg><span>刷新价格</span></button>
+        <label class="check"><input id="chk-stack" type="checkbox" checked> 整堆数量上架</label>
+        <button id="btn-select-all" class="btn sm ghost" type="button">全选可上架</button>
+      </div>
+    </div>
+
+    <div id="empty-state" class="empty">
+      还没有库存数据。点「一键获取本机 Steam 账号」，在「游戏」下拉里选一个 → 自动加载库存并查价。
+      （「加载库存」按钮只读列表、不查价；「刷新价格」可手动查价。）
+    </div>
+
+    <div id="table-wrap" class="table-wrap" hidden>
+      <table id="item-table">
+        <thead>
+          <tr>
+            <th class="col-check"><input id="chk-all" type="checkbox"></th>
+            <th class="col-icon"></th>
+            <th>物品</th>
+            <th class="num">数量</th>
+            <th class="num">最低在售</th>
+            <th class="num">最高求购</th>
+            <th class="num">买家支付（定价）</th>
+            <th class="num">你到手</th>
+            <th>状态</th>
+          </tr>
+        </thead>
+        <tbody id="item-tbody"></tbody>
+      </table>
+      <div id="summary" class="summary"></div>
+    </div>
+  </section>
+
+  <section class="card" id="card-listings">
+    <div class="card-head">
+      <div class="heading"><span class="step">4</span><h2>我的挂单 · 改价 / 下架</h2><span id="listings-count-badge" class="badge">0</span></div>
+      <div class="toolbar">
+        <button id="btn-load-listings" class="btn sm" type="button"><svg class="i"><use href="#i-down"></use></svg><span>读取我的挂单</span></button>
+        <button id="btn-refresh-listing-prices" class="btn sm" type="button">刷新价格</button>
+        <button id="btn-cancel-selected" class="btn danger sm" type="button" disabled>下架选中 (0)</button>
+        <label class="check"><input id="chk-listings-all" type="checkbox"> 全选</label>
+        <span id="listings-status" class="status-text"></span>
+      </div>
+    </div>
+    <div id="listings-empty" class="empty">点「读取我的挂单」读取当前账号在售的挂单：看最低在售 / 最高求购，可直接改价，勾选后可批量下架。</div>
+    <div id="listings-wrap" class="table-wrap" hidden>
+      <table id="listings-table">
+        <thead>
+          <tr>
+            <th class="col-check"><input id="chk-listings-head" type="checkbox"></th>
+            <th>物品</th>
+            <th class="num">挂单价</th>
+            <th class="num">最低在售</th>
+            <th class="num">最高求购</th>
+            <th class="num">改价到（买家支付）</th>
+            <th>操作</th>
+            <th class="num">数量</th>
+            <th>挂单时间</th>
+            <th>listingid</th>
+          </tr>
+        </thead>
+        <tbody id="listings-tbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card" id="card-run">
+    <div class="card-head">
+      <div class="heading"><span class="step">5</span><h2>批量执行</h2></div>
+      <div class="toolbar">
+        <span class="muted">请求间隔会自动加随机抖动；遇到 429 会退避重试</span>
+        <button id="btn-auto-confirm" class="btn sm" type="button">自动手机确认</button>
+        <button id="btn-log-export" class="btn sm ghost" type="button">导出日志</button>
+      </div>
+    </div>
+    <div class="run-row">
+      <label>请求间隔 <input id="inp-interval" type="number" min="300" step="100" value="1250"> ms</label>
+      <label>随机抖动 <input id="inp-jitter" type="number" min="0" step="50" value="350"> ms</label>
+      <button id="btn-start" class="btn primary big" type="button">
+        <svg class="i"><use href="#i-play"></use></svg><span id="btn-start-label">开始批量上架</span>
+      </button>
+      <button id="btn-stop" class="btn danger big" type="button" hidden>
+        <svg class="i"><use href="#i-stop"></use></svg><span>停止</span>
+      </button>
+      <span id="run-status" class="status-text"></span>
+    </div>
+    <div id="progress-wrap" class="progress-wrap" hidden>
+      <div class="progress-track"><div id="progress-bar" class="progress-bar"></div></div>
+      <span id="progress-text"></span>
+    </div>
+    <div id="log-box" class="log-box" aria-live="polite"></div>
+  </section>
+
+</main>
+
+</div>
+
+<!-- 连接设置 -->
+<div id="modal-settings" class="modal hidden" role="dialog" aria-modal="true">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3>连接设置 · Steam Cookie</h3>
+      <button id="btn-modal-close" class="btn ghost icon-btn" type="button" aria-label="关闭"><svg class="i"><use href="#i-x"></use></svg></button>
+    </div>
+    <div class="login-box">
+      <div class="login-text">
+        <div class="login-title">在工具里直接登录 Steam（自动取 Cookie）</div>
+        <div class="login-sub">会弹出一个独立的默认浏览器窗口（Chrome / Edge），你正常输入账号密码 / 手机令牌登录；登录完成后自动抓取 Cookie 并绑定到该账号。</div>
+      </div>
+      <button id="btn-steam-login" class="btn primary" type="button">打开 Steam 登录窗口</button>
+      <span id="login-status" class="status-text"></span>
+    </div>
+    <div class="divider"><span>或者手动粘贴 Cookie</span></div>
+    <ol class="howto">
+      <li>浏览器登录 <b>steamcommunity.com</b>，按 F12 打开开发者工具 → <b>Network</b>（网络）→ 刷新页面。</li>
+      <li>点任意一个 steamcommunity.com 的请求 → <b>Request Headers</b> → 复制 <b>Cookie</b> 的整行值。</li>
+      <li>整串粘贴到下面（必须包含 <code>sessionid</code> 和 <code>steamLoginSecure</code>）。</li>
+    </ol>
+    <textarea id="inp-cookie" rows="5" placeholder="sessionid=...; steamLoginSecure=7656119...%7C%7CeyJ...; ..." spellcheck="false"></textarea>
+    <div class="modal-row">
+      <button id="btn-save-cookie" class="btn primary" type="button">保存并验证登录</button>
+      <span id="wallet-status" class="status-text"></span>
+    </div>
+    <div id="wallet-info" class="wallet-info"></div>
+    <div class="login-box">
+      <div class="login-text">
+        <div class="login-title">手机令牌自动确认（可选）</div>
+        <div class="login-sub">填 Steam 手机令牌（SDA maFile）里的 identity_secret（device_id 可不填）；填了就能本地生成确认签名，自动点「允许」，不用打开手机。不填就去手机上点。</div>
+      </div>
+      <input id="inp-identity-secret" type="password" placeholder="identity_secret（maFile 里的）" autocomplete="off" spellcheck="false" style="flex:1 1 240px">
+      <input id="inp-device-id" type="text" placeholder="device_id（maFile 里的，可不填）" autocomplete="off" spellcheck="false" style="flex:1 1 200px">
+      <button id="btn-save-identity" class="btn primary" type="button">保存手机令牌</button>
+      <span id="identity-status" class="status-text"></span>
+    </div>
+    <p class="hint">Cookie 只会保存在本机浏览器 localStorage，并只发送给 steamcommunity.com。不要截图/外传 Cookie。</p>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<script src="/pricing.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+# build output / local state / secrets (never commit)
+*.exe
+*.pyc
+__pycache__/
+build/
+dist/
+webview-data/
+extra_accounts.json
+ui_seed.json
+*.log
+SYSTEM-CHECK.md
