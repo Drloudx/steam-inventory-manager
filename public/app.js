@@ -996,6 +996,9 @@
     $('#inp-search').addEventListener('input', function () { state.filter = this.value; renderTable(); });
 
     $('#btn-load').addEventListener('click', loadInventory);
+    $('#btn-refresh-games').addEventListener('click', function () {
+      if (state.steamid) loadGames(state.steamid);
+    });
     $('#btn-localsteam').addEventListener('click', autoGetLocalSteam);
     $('#inp-local-account').addEventListener('change', useLocalAccount);
     $('#inp-game').addEventListener('change', useGameSelect);
