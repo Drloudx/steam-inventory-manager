@@ -875,8 +875,9 @@
       toast('发现新版本 v' + j.latest + ' → 去 Releases 下载');
     } catch (e) {
       toast('检查更新失败: ' + e.message, 'err');
+    } finally {
+      if (btn) btn.disabled = false;
     }
-    if (btn) btn.disabled = false;
   }
 
   function showLog(line) {
