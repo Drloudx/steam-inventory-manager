@@ -860,26 +860,6 @@
 
   // ------------------------------------------------------------ 批量执行
 
-  async function checkUpdate() {
-    var btn = $('#btn-check-update'); if (btn) btn.disabled = true;
-    try {
-      var j = await post('/api/check_update', {});
-      if (!j.ok) { toast(j.error || '检查更新失败', 'err'); return; }
-      if (!j.has_update) { toast('已是最新版本 v' + j.current); return; }
-      var lines = '发现新版本 ' + j.latest + '（当前 ' + j.current + '）\n' + String(j.notes || '').split('\n').slice(0, 5).join('\n');
-      var ok = window.confirm(lines + '\n\n点「确定」下载并安装新版本（自动替换并重启）。\n取消：去发布页手动下载 ' + (j.html_url || j.asset_url || ''));
-      if (!ok) return;
-      toast('正在下载新版本 v' + j.latest + ' …');
-      var r = await post('/api/update_install', {});
-      if (!r.ok) { toast('更新失败: ' + (r.error || ''), 'err'); return; }
-      toast('更新已下载，正在重启…');
-    } catch (e) {
-      toast('检查更新失败: ' + e.message, 'err');
-    } finally {
-      if (btn) btn.disabled = false;
-    }
-  }
-
   function showLog(line) {
     var box = $('#log-box');
     var t = new Date().toLocaleTimeString('zh-CN', { hour12: false });
@@ -1060,7 +1040,6 @@
     });
 
     $('#btn-settings').addEventListener('click', openSettings);
-    $('#btn-check-update').addEventListener('click', checkUpdate);
     $('#btn-side-add').addEventListener('click', openSettings);
     $('#side-account-list').addEventListener('click', function (e) {
       var b = e.target && e.target.closest ? e.target.closest('.side-account') : null;
