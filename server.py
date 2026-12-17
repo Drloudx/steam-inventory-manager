@@ -27,7 +27,6 @@ from urllib.request import Request, urlopen
 
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("SMB_PORT", "3187"))
-APP_VERSION = "1.0.0"
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
 
@@ -1087,110 +1086,6 @@ def api_extra_account(body):
     return {"ok": True, "steamid": sid}
 
 
-def _version_tuple(s):
-    return tuple(int(x) for x in re.findall(r"\d+", str(s or ""))[:4]) or (0,)
-
-
-def _update_sources():
-    """检查更新的地址：update_sources.json 可写 github/gitee 的 owner/repo。"""
-    cfg = {}
-    try:
-        cfg = json.load(open(os.path.join(_app_dir(), "update_sources.json"), "r", encoding="utf-8")) or {}
-    except Exception:
-        pass
-    srcs = []
-    g = str(cfg.get("gitee") or "").strip()
-    if g:
-        srcs.append(("gitee", "https://gitee.com/api/v5/repos/%s/releases/latest" % g))
-    gh = str(cfg.get("github") or "").strip() or "Drloudx/steam-inventory-manager"
-    srcs.append(("github", "https://api.github.com/repos/%s/releases/latest" % gh))
-    return srcs
-
-
-def api_check_update(_body=None):
-    errs = []
-    for src, url in _update_sources():
-        try:
-            req = Request(url, headers={"User-Agent": "SteamInventoryManager/" + APP_VERSION,
-                                        "Accept": "application/json"})
-            with urlopen(req, timeout=8) as r:
-                data = json.loads(r.read().decode("utf-8", "replace"))
-            tag = str(data.get("tag_name") or data.get("name") or "").strip()
-            latest = re.sub(r"^[vV]", "", tag) or tag
-            assets = data.get("assets") or []
-            dl = ""
-            for a in assets:
-                if str(a.get("name") or "").lower().endswith(".exe"):
-                    dl = a.get("browser_download_url") or a.get("html_url") or ""
-                    break
-            if not dl and assets:
-                dl = assets[0].get("browser_download_url") or ""
-            return {"ok": True, "current": APP_VERSION, "latest": latest,
-                    "has_update": _version_tuple(latest) > _version_tuple(APP_VERSION),
-                    "name": data.get("name") or "", "notes": (data.get("body") or "")[:2000],
-                    "html_url": data.get("html_url") or "", "asset_url": dl, "source": src}
-        except Exception as e:
-            errs.append("%s: %s" % (src, e))
-    return {"ok": False, "current": APP_VERSION, "error": "检查更新失败：" + "；".join(errs)}
-
-
-def _ps_single(s):
-    return "'" + str(s).replace("'", "''") + "'"
-
-
-def api_update_install(_body=None):
-    """下载最新 exe → 起一个等自己退出后替换并重开的 PowerShell → 退出当前进程。"""
-    info = api_check_update()
-    if not info.get("ok"):
-        return {"ok": False, "error": info.get("error") or "检查更新失败"}
-    if not info.get("has_update"):
-        return {"ok": False, "error": "已是最新版本 v" + APP_VERSION}
-    url = info.get("asset_url") or ""
-    if not url:
-        return {"ok": False, "error": "新版本没有可下载的 exe 附件"}
-    try:
-        req = Request(url, headers={"User-Agent": "SteamInventoryManager/" + APP_VERSION})
-        with urlopen(req, timeout=180) as r:
-            data = r.read()
-        if len(data) < 1000000:
-            return {"ok": False, "error": "下载的文件不对（%d 字节）" % len(data)}
-        newp = os.path.join(_app_dir(), "_update_new.exe")
-        with open(newp, "wb") as f:
-            f.write(data)
-        exe = os.path.join(_app_dir(), "Steam批量上架工具.exe")
-        old = os.path.join(_app_dir(), "_update_old.exe")
-        ps = (
-            "$ErrorActionPreference='SilentlyContinue'\n"
-            "$exe=%s\n$new=%s\n$old=%s\n"
-            "for($i=0;$i -lt 240;$i++){\n"
-            "  $p=Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -eq $exe }\n"
-            "  if(-not $p){break}\n"
-            "  Start-Sleep -Milliseconds 500\n"
-            "}\n"
-            "Start-Sleep -Milliseconds 800\n"
-            "if(Test-Path -LiteralPath $old){Remove-Item -Force -LiteralPath $old}\n"
-            "Move-Item -Force -LiteralPath $exe -Destination $old\n"
-            "Move-Item -Force -LiteralPath $new -Destination $exe\n"
-            "Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $exe)\n"
-            "Start-Sleep -Milliseconds 1000\n"
-            "Remove-Item -Force -LiteralPath $old\n"
-            "Remove-Item -Force -LiteralPath $PSCommandPath\n"
-        ) % (_ps_single(exe), _ps_single(newp), _ps_single(old))
-        ps1 = os.path.join(tempfile.gettempdir(), "smb_update_%d.ps1" % int(time.time()))
-        with open(ps1, "w", encoding="utf-8-sig") as f:
-            f.write(ps)
-        logf = os.path.join(tempfile.gettempdir(), "smb_update_log.txt")
-        log = open(logf, "wb")
-        # 只用 CREATE_NEW_PROCESS_GROUP（DETACHED_PROCESS / CREATE_NO_WINDOW 组合下 powershell 会直接退、脚本不跑）
-        subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", ps1],
-                         stdin=subprocess.DEVNULL, stdout=log, stderr=log,
-                         creationflags=0x00000200)
-        threading.Timer(1.0, _quit_app).start()
-        return {"ok": True, "message": "更新已下载，正在替换并重启…"}
-    except Exception as e:
-        return {"ok": False, "error": "下载更新失败: %s" % e}
-
-
 def api_games(q):
     """从 Steam 库存页的 g_rgAppContextData 里解析该账号有库存的游戏列表。"""
     steamid = str(q.get("steamid") or "").strip()
@@ -1597,7 +1492,7 @@ class Handler(BaseHTTPRequestHandler):
             if not self._is_local_request():
                 return self._send_json(403, {"error": "forbidden"})
             if method == "GET" and path == "/api/health":
-                return self._send_json(200, {"ok": True, "name": "steam-bulk-lister", "version": APP_VERSION,
+                return self._send_json(200, {"ok": True, "name": "steam-bulk-lister", "version": "1.0.0",
                                               "pid": os.getpid(),
                                               "now": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
             if method == "GET" and path == "/api/inventory":
@@ -1636,10 +1531,6 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send_json(200, api_confirm_auto(body))
             if path == "/api/extraaccount":
                 return self._send_json(200, api_extra_account(body))
-            if path == "/api/check_update":
-                return self._send_json(200, api_check_update(body))
-            if path == "/api/update_install":
-                return self._send_json(200, api_update_install(body))
             if path == "/api/quit":
                 self._send_json(200, {"ok": True})
                 threading.Timer(0.4, _quit_app).start()
