@@ -39,9 +39,9 @@ python -m PyInstaller --noconfirm --clean --onefile --noconsole --name "Steam批
 
 ## 检查更新
 
-右上「检查更新」会读 GitHub Releases 的最新版（`api.github.com/repos/{github}/releases/latest`）；
-也可在 exe 同目录的 `update_sources.json` 里把 `"gitee": "owner/repo"` 填上，就会先查
-`gitee.com/api/v5/repos/{gitee}/releases/latest` 的发行版。
+右上「检查更新」会读最新版（`api.github.com/repos/{github}/releases/latest`；`update_sources.json` 里 `"gitee":"owner/repo"`
+可先查 `gitee.com/api/v5/repos/{gitee}/releases/latest`）。有新版会提示，点确定就**自动下载新 exe → 替换旧 exe → 重新打开**（Windows）。
+每次发新版记得改 `server.py` 的 `APP_VERSION` 并打对应 tag。
 
 ## 说明
 

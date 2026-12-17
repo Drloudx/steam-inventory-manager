@@ -867,12 +867,12 @@
       if (!j.ok) { toast(j.error || '检查更新失败', 'err'); return; }
       if (!j.has_update) { toast('已是最新版本 v' + j.current); return; }
       var lines = '发现新版本 ' + j.latest + '（当前 ' + j.current + '）\n' + String(j.notes || '').split('\n').slice(0, 5).join('\n');
-      var ok = window.confirm(lines + '\n\n点「确定」打开发布页去下载（' + (j.html_url || j.asset_url || '') + '）');
-      if (ok) {
-        try { window.open(j.html_url || j.asset_url, '_blank'); } catch (e) {}
-        try { if (navigator.clipboard) navigator.clipboard.writeText(j.html_url || j.asset_url); } catch (e) {}
-      }
-      toast('发现新版本 v' + j.latest + ' → 去 Releases 下载');
+      var ok = window.confirm(lines + '\n\n点「确定」下载并安装新版本（自动替换并重启）。\n取消：去发布页手动下载 ' + (j.html_url || j.asset_url || ''));
+      if (!ok) return;
+      toast('正在下载新版本 v' + j.latest + ' …');
+      var r = await post('/api/update_install', {});
+      if (!r.ok) { toast('更新失败: ' + (r.error || ''), 'err'); return; }
+      toast('更新已下载，正在重启…');
     } catch (e) {
       toast('检查更新失败: ' + e.message, 'err');
     } finally {
