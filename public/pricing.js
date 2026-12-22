@@ -5,7 +5,7 @@
  * 规则要点（2025-12 月后 Steam 市场新规，2026-12 仍生效）：
  *   - Steam 手续费 = sellerCents × wallet_fee_percent，向下取整（部分币种改为四舍五入）
  *   - 游戏手续费 = sellerCents × publisher_fee（默认 0.10），同上
- *   - 两道手续费各自最低 wallet_fee_minimum（人民币 1 分）
+ *   - 两道手续费各自最低 wallet_fee_minimum（中国区 7 分，即 ¥0.07；美区 1 分，即 $0.01）
  *   - 买家支付 = 卖家到手 + steamFee + publisherFee
  *   - /market/sellitem/ 的 price 字段提交的是「卖家到手」的分数 —— 不是买家支付价
  */
@@ -15,7 +15,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  // 2025-12 起这 12 个币种的手续费从 floor 改为 round（见 Steam 社区市场公告）
+  // 2025-12 起这 11 个币种的手续费从 floor 改为 round（见 Steam 社区市场公告）
   var ROUND_CURRENCY_IDS = new Set([8, 10, 15, 16, 18, 25, 27, 30, 36, 39, 40]);
 
   var CURRENCY_CODE = {

@@ -22,7 +22,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name='Steam批量上架工具',
+    name='Steam 库存管理',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
