@@ -86,6 +86,7 @@
     marketHistoryByAccount: {},
     overviewLoadedFor: '',
     overviewLoading: false,
+    overviewSeq: 0,
     ovRange: 'month',
     ovMonthOffset: 0,
     ovPartial: false,
@@ -474,15 +475,17 @@
 
   async function loadOverview(force) {
     if (!state.steamid) { $('#ov-status').textContent = '先选一个账号'; return; }
-    var key = state.steamid + '|' + (state.cookie ? '1' : '0');
+    var reqSid = state.steamid;
+    var key = reqSid + '|' + (state.cookie ? '1' : '0');
     if (!force && state.overviewLoadedFor === key) { renderOverview(); return; }
-    if (state.overviewLoading) return;
+    var mySeq = ++state.overviewSeq;
     state.overviewLoading = true;
     $('#ov-status').textContent = '读取 Steam 市场历史…'; $('#ov-status').className = 'status-text';
     try {
-      var j = await post('/api/market-history', { steamid: state.steamid, cookie: state.cookie || '', force: !!force });
+      var j = await post('/api/market-history', { steamid: reqSid, cookie: state.cookie || '', force: !!force });
+      if (mySeq !== state.overviewSeq || state.steamid !== reqSid) return; // 切号了：这次结果作废
       state.marketHistory = j.items || [];
-      state.marketHistoryByAccount[state.steamid] = state.marketHistory;
+      state.marketHistoryByAccount[reqSid] = state.marketHistory;
       state.ovPartial = !!j.partial;
       state.ovTotal = Number(j.total || state.marketHistory.length || 0);
       state.overviewLoadedFor = key;
@@ -492,25 +495,30 @@
       ovLoadAppNames();
       renderOverview();
     } catch (e) {
+      if (mySeq !== state.overviewSeq || state.steamid !== reqSid) return;
       $('#ov-status').textContent = e.message; $('#ov-status').className = 'status-text err';
       renderOverview();
     } finally {
-      state.overviewLoading = false;
-      $('#btn-ov-full').disabled = !state.ovPartial;
+      if (mySeq === state.overviewSeq) {
+        state.overviewLoading = false;
+        $('#btn-ov-full').disabled = !state.ovPartial;
+      }
     }
   }
 
   async function loadOverviewFull() {
-    if (state.overviewLoading) return;
     if (!state.steamid || !state.cookie) { $('#ov-status').textContent = '先登录/续期再拉历史'; return; }
+    var reqSid = state.steamid;
+    var mySeq = ++state.overviewSeq;
     state.overviewLoading = true;
     $('#btn-ov-full').disabled = true;
     $('#ov-status').textContent = '正在拉全部历史（分页防限流，约 20-30 秒）…';
     $('#ov-status').className = 'status-text';
     try {
-      var j = await post('/api/market-history', { steamid: state.steamid, cookie: state.cookie || '', full: true });
+      var j = await post('/api/market-history', { steamid: reqSid, cookie: state.cookie || '', full: true });
+      if (mySeq !== state.overviewSeq || state.steamid !== reqSid) return;
       state.marketHistory = j.items || [];
-      state.marketHistoryByAccount[state.steamid] = state.marketHistory;
+      state.marketHistoryByAccount[reqSid] = state.marketHistory;
       state.ovPartial = !!j.partial;
       state.ovTotal = Number(j.total || state.marketHistory.length || 0);
       state.overviewLoadedFor = state.steamid + '|' + (state.cookie ? '1' : '0');
@@ -520,8 +528,10 @@
     } catch (e) {
       $('#ov-status').textContent = e.message; $('#ov-status').className = 'status-text err';
     } finally {
-      state.overviewLoading = false;
-      $('#btn-ov-full').disabled = !state.ovPartial;
+      if (mySeq === state.overviewSeq) {
+        state.overviewLoading = false;
+        $('#btn-ov-full').disabled = !state.ovPartial;
+      }
     }
   }
 
@@ -1581,7 +1591,7 @@
     state.games = [];
     $('#inp-game').innerHTML = '<option value="">— 请选择游戏 —</option>';
     syncCurrencyUI();
-    renderTable(); renderListings();
+    renderTable(); renderListings(); renderOverview();
     updateConnPill(); updateRuleExample(); updateSummary();
     renderAccountSide();
     syncTopbarTotp();
