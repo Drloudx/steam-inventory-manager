@@ -1827,6 +1827,7 @@ def api_history_list(q):
 
 
 _market_history_cache = {}
+_market_history_lock = threading.Lock()
 
 
 def _mh_cache_path(steamid):
@@ -2843,7 +2844,8 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/history/clear":
                 return self._send_json(200, api_history_clear(body))
             if path == "/api/market-history":
-                return self._send_json(200, api_market_history(body))
+                with _market_history_lock:
+                    return self._send_json(200, api_market_history(body))
             if path == "/api/app-names":
                 return self._send_json(200, api_app_names(body))
             if path == "/api/secrets/save":

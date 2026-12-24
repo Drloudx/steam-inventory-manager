@@ -87,6 +87,9 @@
     overviewLoadedFor: '',
     overviewLoading: false,
     overviewSeq: 0,
+    ovQueue: [],
+    ovQueueBusy: false,
+    ovQueueLastAt: 0,
     ovRange: 'month',
     ovMonthOffset: 0,
     ovPartial: false,
@@ -532,6 +535,70 @@
         state.overviewLoading = false;
         $('#btn-ov-full').disabled = !state.ovPartial;
       }
+    }
+  }
+
+  function ovAccountLabel(sid) {
+    var a = null;
+    (state.accounts || []).forEach(function (x) { if (String(x.steamid) === String(sid)) a = x; });
+    if (!a) return String(sid || '');
+    return a.personaName || a.accountName || String(sid);
+  }
+
+  function ovQueueAll() {
+    var sids = (state.accounts || []).map(function (a) { return String(a.steamid); });
+    if (!sids.length && state.steamid) sids = [String(state.steamid)];
+    sids.sort(function (a, b) { return (b === String(state.steamid) ? 1 : 0) - (a === String(state.steamid) ? 1 : 0); });
+    sids.forEach(function (sid) {
+      if (state.cookiesByAccount[sid] && state.ovQueue.indexOf(sid) < 0) state.ovQueue.push(sid);
+    });
+    ovQueueRun();
+  }
+
+  async function ovQueueRun() {
+    if (state.ovQueueBusy) return;
+    state.ovQueueBusy = true;
+    $('#btn-ov-queue').disabled = true;
+    try {
+      while (state.ovQueue.length) {
+        var wait = 3000 - (Date.now() - state.ovQueueLastAt);
+        if (wait > 0) await sleep(wait);
+        var sid = state.ovQueue.shift();
+        if (!state.cookiesByAccount[sid]) continue;
+        $('#ov-status').textContent = '排队刷新 ' + ovAccountLabel(sid) + ' 的市场历史…';
+        $('#ov-status').className = 'status-text';
+        try {
+          var j = await post('/api/market-history', { steamid: sid, cookie: state.cookiesByAccount[sid], force: true });
+          state.ovQueueLastAt = Date.now();
+          state.marketHistoryByAccount[sid] = j.items || [];
+          if (String(sid) === String(state.steamid)) {
+            state.marketHistory = j.items || [];
+            state.ovPartial = !!j.partial;
+            state.ovTotal = Number(j.total || state.marketHistory.length || 0);
+            state.overviewLoadedFor = sid + '|' + (state.cookie ? '1' : '0');
+            ovLoadAppNames(); renderOverview();
+          }
+          showCornerNotify(ovAccountLabel(sid) + ' 拉取完成',
+            '市场历史 ' + (j.items || []).length + ' 条' + (j.newCount ? '（新增 ' + j.newCount + '）' : ''), false);
+          $('#ov-status').textContent = '已拉取：' + ovAccountLabel(sid);
+          $('#ov-status').className = 'status-text ok';
+        } catch (e2) {
+          state.ovQueueLastAt = Date.now();
+          var em = String(e2.message || e2);
+          if (em.indexOf('429') !== -1) {
+            state.ovQueue.push(sid);
+            showCornerNotify('Steam 限流，自动排队等待', ovAccountLabel(sid) + ' 的拉取已排回队列，30 秒后重试', false);
+            $('#ov-status').textContent = 'Steam 限流，30 秒后重试 ' + ovAccountLabel(sid) + '…';
+            await sleep(30000);
+          } else {
+            $('#ov-status').textContent = '拉取失败：' + ovAccountLabel(sid) + ' ' + em;
+            $('#ov-status').className = 'status-text err';
+          }
+        }
+      }
+    } finally {
+      state.ovQueueBusy = false;
+      $('#btn-ov-queue').disabled = false;
     }
   }
 
@@ -3140,6 +3207,7 @@
     $('#btn-ov-refresh').addEventListener('click', function () { loadOverview(true); });
     $('#btn-ov-full').addEventListener('click', loadOverviewFull);
     $('#btn-ov-full').disabled = !state.ovPartial;
+    $('#btn-ov-queue').addEventListener('click', ovQueueAll);
     $('#ov-app-filter').addEventListener('change', function () { state.ovApp = this.value || 'all'; renderOverview(); });
     $('#ov-chart').addEventListener('mousemove', function (e) {
       var hit = e.target && e.target.closest ? e.target.closest('.ov-hit') : null;
