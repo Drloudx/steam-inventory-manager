@@ -83,6 +83,7 @@
     confirmBusy: false,
     history: [],
     marketHistory: [],
+    marketHistoryByAccount: {},
     overviewLoadedFor: '',
     overviewLoading: false,
     ovRange: 'month',
@@ -449,6 +450,7 @@
     try {
       var j = await post('/api/market-history', { steamid: state.steamid, cookie: state.cookie || '', force: !!force });
       state.marketHistory = j.items || [];
+      state.marketHistoryByAccount[state.steamid] = state.marketHistory;
       state.ovPartial = !!j.partial;
       state.ovTotal = Number(j.total || state.marketHistory.length || 0);
       state.overviewLoadedFor = key;
@@ -476,6 +478,7 @@
     try {
       var j = await post('/api/market-history', { steamid: state.steamid, cookie: state.cookie || '', full: true });
       state.marketHistory = j.items || [];
+      state.marketHistoryByAccount[state.steamid] = state.marketHistory;
       state.ovPartial = !!j.partial;
       state.ovTotal = Number(j.total || state.marketHistory.length || 0);
       state.overviewLoadedFor = state.steamid + '|' + (state.cookie ? '1' : '0');
@@ -1515,7 +1518,7 @@
       ? '该账号未绑定 Cookie，请点「连接设置」登录'
       : (ti.status === 'expired' ? '该账号 Cookie 已过期，建议点「续期登录态」' : '已切换账号');
     await loadGames(steamid, true);
-    if (state.activeTab === 'overview') loadOverview(true);
+    if (state.activeTab === 'overview') loadOverview(false);
   }
 
   function activateAccount(steamid) {
@@ -1527,7 +1530,9 @@
     state.items = []; state.books = {}; state.selected = new Set();
     state.listings = []; state.listingSelected = new Set(); state.listingBooks = {};
     state.listingsLoadedFor = ''; state.invLoadedFor = '';
-    state.overviewLoadedFor = ''; state.marketHistory = []; state.ovApp = 'all';
+    state.ovApp = 'all';
+    state.marketHistory = state.marketHistoryByAccount[steamid] || [];
+    state.overviewLoadedFor = state.marketHistory.length ? (steamid + '|' + (state.cookie ? '1' : '0')) : '';
     state.games = [];
     $('#inp-game').innerHTML = '<option value="">— 请选择游戏 —</option>';
     syncCurrencyUI();
@@ -2569,6 +2574,12 @@
         if (s.state === 'loggedin') {
           s.cookie = ensureSessionId(s.cookie);
           $('#inp-cookie').value = s.cookie;
+          // 登录窗口已确认拿到新鲜 steamLoginSecure + sessionid：先落盘（后面钱包验证偶发失败不能把 Cookie 丢了）
+          if (s.steamid) {
+            state.steamid = s.steamid; $('#inp-steamid').value = s.steamid; state.lastSteamId = s.steamid;
+            state.cookie = s.cookie; state.cookiesByAccount[s.steamid] = s.cookie;
+            persist(); renderAccountSide();
+          }
           el.textContent = '已拿到 Cookie，正在验证登录…';
           await saveAndVerifyCookie();
           el.textContent = $('#wallet-status').textContent.indexOf('登录有效') !== -1
@@ -2651,7 +2662,19 @@
       toast('连接成功，钱包 ' + money(state.wallet.balance || 0));
       loadGames(sid, true).catch(function () {});
     } catch (e) {
-      $('#wallet-status').textContent = e.message;
+      // 钱包接口偶尔抽风/超时，不代表刚登录拿到的 Cookie 无效：先把 Cookie 存下来，别把扫码登录白丢了
+      if (cookie) {
+        var fbSid = state.steamid || '';
+        if (fbSid) {
+          state.cookie = cookie;
+          state.cookiesByAccount[fbSid] = cookie;
+          state.lastSteamId = fbSid;
+          persist();
+          checkAllTokens(true).catch(function () {});
+          renderAccountSide(); updateConnPill(); updateSummary();
+        }
+      }
+      $('#wallet-status').textContent = 'Cookie 已保存，钱包验证失败（' + e.message + '）——可点「尝试静默续期」或重试';
       $('#wallet-status').className = 'status-text err';
       updateConnPill();
     }
