@@ -2109,6 +2109,13 @@
         persist();
         renderAccountSide();
         updateConnPill();
+        // 过期时查过的 orderbook 可能是韩元/求购被归0的旧结果：续期成功就作废，拿新 cookie 重查
+        if (sid === state.steamid) {
+          state.books = {};
+          state.listingBooks = {};
+          if (state.items && state.items.length) setTimeout(function () { refreshPrices('all'); }, 0);
+          if (state.listings && state.listings.length) setTimeout(function () { refreshListingPrices(); }, 0);
+        }
         if (!opts.silent || sid === state.steamid) {
           $('#localsteam-status').textContent = '静默续期成功（' + fmtLeft(r.secondsLeft) + '）';
           $('#localsteam-status').className = 'status-text ok';
