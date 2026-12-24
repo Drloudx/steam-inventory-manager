@@ -272,6 +272,33 @@
     return m ? m[1] : '';
   }
 
+  async function retryWalletVerify(sid, cookie) {
+    for (var i = 0; i < 3; i++) {
+      await sleep(1200 + i * 1500);
+      try {
+        var w = await withTimeout(post('/api/wallet', { cookie: cookie }), 20000, '钱包验证请求超时（20s）');
+        if (w && w.wallet) {
+          state.walletsByAccount[sid] = w.wallet;
+          if (String(state.steamid) === String(sid)) {
+            state.wallet = w.wallet; state.cookie = cookie; state.cookiesByAccount[sid] = cookie;
+            syncCurrencyUI(); updateConnPill(); updateRuleExample(); updateSummary(); renderAccountSide();
+            $('#account-hint').textContent = '已连接 · SteamID ' + state.steamid + ' · ' + state.wallet.currencyCode;
+          }
+          persist();
+          $('#wallet-status').textContent = '登录有效';
+          $('#wallet-status').className = 'status-text ok';
+          var ls = $('#login-status');
+          if (ls && ls.textContent.indexOf('Cookie 已保存') !== -1) ls.textContent = '登录成功，Cookie 已绑定到 ' + sid + '（钱包信息已恢复）';
+          toast('钱包信息已恢复：余额 ' + money(w.wallet.balance || 0));
+          return true;
+        }
+      } catch (e) {}
+    }
+    $('#wallet-status').textContent = 'Cookie 已保存，但钱包信息暂时读取不到——可稍后再点「尝试静默续期」';
+    $('#wallet-status').className = 'status-text err';
+    return false;
+  }
+
   function debounce(fn, ms) {
     var h = null;
     return function () {
@@ -2692,9 +2719,10 @@
           renderAccountSide(); updateConnPill(); updateSummary();
         }
       }
-      $('#wallet-status').textContent = 'Cookie 已保存，钱包验证失败（' + e.message + '）——可点「尝试静默续期」或重试';
-      $('#wallet-status').className = 'status-text err';
+      $('#wallet-status').textContent = 'Cookie 已保存，登录态有效；钱包信息读取失败，自动重试中…（' + e.message + '）';
+      $('#wallet-status').className = 'status-text';
       updateConnPill();
+      if (fbSid) setTimeout(function () { retryWalletVerify(fbSid, cookie); }, 500);
     }
   }
 
