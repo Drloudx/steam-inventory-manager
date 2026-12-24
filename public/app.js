@@ -380,7 +380,11 @@
 
     var warn = '';
     var warnLevel = 'warn';
-    if (state.mode === 'buy' && book && !book.highestBuy && book.lowestSell) warn = '无求购，已按最低在售兜底';
+    if (state.mode === 'buy' && book && !book.highestBuy && book.lowestSell) {
+      warn = (book.highestBuyUnavailable && book.cBuyOrders > 0)
+        ? ('有 ' + book.cBuyOrders + ' 条求购，但 Cookie 过期没换算成当前币种 → 暂按最低在售兜底（先续期）')
+        : '无求购，已按最低在售兜底';
+    }
     else if (hitUserFloor) warn = '已按保底价 ' + money(userFloorCents) + ' 抬价';
     else if (hitFloor) warn = '已到最低可挂价 ' + money(minPriceCents);
     else if (book && book.highestBuy && r.buyerCents <= book.highestBuy) { warn = '≤最高求购，会立即成交'; warnLevel = 'warn'; }
@@ -503,6 +507,7 @@
         var bk = state.books[it.market_hash_name];
         var low = bk ? bk.lowestSell : 0;
         var high = bk ? bk.highestBuy : 0;
+        var highTxt = high ? money(high) : (bk && bk.cBuyOrders ? ('有' + bk.cBuyOrders + '条求购·需续期') : '—');
         var icon = it.icon_url ? ('https://community.cloudflare.steamstatic.com/economy/image/' + encodeURIComponent(it.icon_url) + '/64fx64f') : '';
         var unavailable = g.availItems.length === 0;
         var allChecked = g.availItems.length > 0 && g.selCount === g.availItems.length;
@@ -516,7 +521,7 @@
           + '<div class="sub">' + esc(g.items.length + ' 项同名物品') + ' · ' + esc(it.market_hash_name) + '</div></td>'
           + '<td class="num"><input type="number" class="grp-qty" min="0" max="' + g.availItems.length + '" value="' + g.selCount + '" title="输入要勾选上架的同名物品条数（共 ' + g.availItems.length + ' 条可上架）"><div class="vol-tag">共 ' + g.totalAmt + ' 件</div></td>'
           + '<td class="num">' + (low ? money(low) : '—') + (bk && (bk.volume || bk._ts) ? '<div class="vol-tag">' + (bk.volume ? '24h:' + esc(bk.volume) : '') + (bk.volume && bk._ts ? ' · ' : '') + (bk._ts ? esc(fmtAge(bk._ts)) : '') + '</div>' : '') + '</td>'
-          + '<td class="num">' + (high ? money(high) : '—') + '</td>'
+          + '<td class="num">' + highTxt + '</td>'
           + '<td class="num">' + (c.ok ? '<input class="price-in grp-price-in' + (it.overrideCents != null ? ' price-auto' : '') + '" data-gkey="' + esc(g.key) + '" type="number" step="0.01" value="' + (c.buyerCents / 100).toFixed(2) + '" title="批量改该组所有同名物品定价">' : '<span class="price-warn">' + esc(c.why) + '</span>') + '</td>'
           + '<td class="num">' + (c.ok ? money(c.sellerCents) : '—') + (c.warn ? '<div class="' + (c.warnLevel === 'bad' ? 'price-bad' : 'price-warn') + '">' + esc(c.warn) + '</div>' : '') + '</td>'
           + '<td>' + (g.selCount > 0 ? '<span class="st st-ok">已选 ' + g.selCount + '/' + g.availItems.length + '</span>' : statusLabel(it)) + '</td>'
@@ -531,6 +536,7 @@
         var bk = state.books[it.market_hash_name];
         var low = bk ? bk.lowestSell : 0;
         var high = bk ? bk.highestBuy : 0;
+        var highTxt = high ? money(high) : (bk && bk.cBuyOrders ? ('有' + bk.cBuyOrders + '条求购·需续期') : '—');
         var icon = it.icon_url ? ('https://community.cloudflare.steamstatic.com/economy/image/' + encodeURIComponent(it.icon_url) + '/64fx64f') : '';
         var unavailable = !it.marketable || it.tradable === false;
         var marketBtn = it.market_hash_name
@@ -543,7 +549,7 @@
           + '<div class="sub">' + esc(it.type || '') + (it.market_hash_name ? ' · ' + esc(it.market_hash_name) : '') + '</div></td>'
           + '<td class="num">' + it.amount + '</td>'
           + '<td class="num">' + (low ? money(low) : '—') + (bk && (bk.volume || bk._ts) ? '<div class="vol-tag">' + (bk.volume ? '24h:' + esc(bk.volume) : '') + (bk.volume && bk._ts ? ' · ' : '') + (bk._ts ? esc(fmtAge(bk._ts)) : '') + '</div>' : '') + '</td>'
-          + '<td class="num">' + (high ? money(high) : '—') + '</td>'
+          + '<td class="num">' + highTxt + '</td>'
           + '<td class="num">' + (c.ok ? '<input class="price-in' + (it.overrideCents != null ? ' price-auto' : '') + '" data-id="' + esc(it.assetid) + '" type="number" step="0.01" value="' + priceVal + '" title="可直接改价（买家支付）；清空即恢复自动">' : '<span class="price-warn">' + esc(c.why) + '</span>') + '</td>'
           + '<td class="num">' + (c.ok ? money(c.sellerCents) : '—') + (c.warn ? '<div class="' + (c.warnLevel === 'bad' ? 'price-bad' : 'price-warn') + '">' + esc(c.warn) + '</div>' : '') + '</td>'
           + '<td>' + statusLabel(it) + '</td>'
