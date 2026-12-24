@@ -1228,7 +1228,8 @@
 
   var _CACHE_TTL = 7 * 86400 * 1000;
   function _invCacheKey(appid) {
-    return 'smb-price-cache-' + String(appid || state.appid) + '-' + String(wallet().currency || 23);
+    // v2：旧缓存是 Cookie 过期时查的（eCurrency=16，highestBuy=0），不能再读
+    return 'smb-price-cache-v2-' + String(appid || state.appid) + '-' + String(wallet().currency || 23);
   }
   function _listingCacheKey(sid) {
     return 'smb-listing-cache-' + String(sid || state.steamid);
@@ -1247,6 +1248,8 @@
         clean[k] = {
           lowestSell: b.lowestSell || 0,
           highestBuy: b.highestBuy || 0,
+          cBuyOrders: b.cBuyOrders || 0,
+          highestBuyUnavailable: !!b.highestBuyUnavailable,
           currency: b.currency || 0,
           volume: b.volume || '',
           _ts: b._ts || now,
@@ -2113,6 +2116,7 @@
         if (sid === state.steamid) {
           state.books = {};
           state.listingBooks = {};
+          try { saveBookCache(state.appid); saveListingBookCache(state.steamid); } catch (e) {}
           if (state.items && state.items.length) setTimeout(function () { refreshPrices('all'); }, 0);
           if (state.listings && state.listings.length) setTimeout(function () { refreshListingPrices(); }, 0);
         }
