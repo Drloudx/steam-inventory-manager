@@ -1826,6 +1826,74 @@ def api_history_list(q):
     return {"ok": True, "items": rows}
 
 
+_market_history_cache = {}
+
+
+def api_market_history(body):
+    """Steam 社区市场历史（QueryMyHistory）→ 概览用：sale 收款 / buy 支出。"""
+    steamid = str(body.get("steamid") or "").strip()
+    cookie = str(body.get("cookie") or "").strip()
+    if not re.fullmatch(r"\d{17}", steamid):
+        raise ValueError("SteamID 应为 17 位数字")
+    if not cookie:
+        raise ValueError("需要 Cookie（先登录/续期）")
+    force = bool(body.get("force"))
+    key = steamid + "|" + _cookie_hash(cookie)[:12]
+    hit = _market_history_cache.get(key)
+    if hit and not force and time.time() - hit["t"] < 300:
+        return hit["data"]
+
+    raw = []
+    total = 0
+    for page in range(60):
+        qp = json.dumps([page * 50, 50], ensure_ascii=False, separators=(",", ":"))
+        url = "https://steamcommunity.com/market/actions?q=QueryMyHistory&qp=" + quote(qp)
+        st, text = steam_fetch(url, headers=base_headers(cookie, {
+            "x-valve-request-type": "queryAction",
+            "X-Requested-With": "XMLHttpRequest",
+            "Accept": "application/json, text/plain, */*",
+        }))
+        if st == 429:
+            raise ValueError("Steam 限流 429，请稍后重试")
+        if st != 200:
+            raise ValueError("QueryMyHistory HTTP %d" % st)
+        try:
+            j = json.loads(text)
+        except Exception:
+            raise ValueError("QueryMyHistory 返回非 JSON")
+        root = j.get("data") if isinstance(j.get("data"), dict) else j
+        items = root.get("rgItems") or []
+        total = int(_num(root.get("cTotal"), total or 0))
+        raw.extend(items)
+        if not items or len(items) < 50 or (total and len(raw) >= total):
+            break
+
+    out = []
+    for it in raw:
+        et = int(_num(it.get("event_type"), 0))
+        if et not in (3, 4):
+            continue
+        d = it.get("description") or {}
+        p = it.get("purchase") or {}
+        if et == 3:
+            typ, cents = "sale", int(_num(p.get("received_amount"), 0))
+            cur = int(_num(p.get("received_currencyid"), 0))
+        else:
+            typ = "buy"
+            cents = int(_num(p.get("paid_amount"), 0)) + int(_num(p.get("paid_fee"), 0))
+            cur = int(_num(p.get("currencyid"), 0))
+        out.append({
+            "type": typ, "ts": int(_num(it.get("time_event"), 0) / 1000),
+            "name": d.get("name") or d.get("market_name") or "",
+            "market_hash_name": d.get("market_hash_name") or "",
+            "appid": int(_num(d.get("appid"), 0)), "cents": cents, "currencyid": cur,
+        })
+    data = {"ok": True, "total": total or len(out), "items": out,
+            "fetchedAt": int(time.time())}
+    _market_history_cache[key] = {"t": time.time(), "data": data}
+    return data
+
+
 def api_open_url(body):
     """安全地用默认浏览器打开 Steam 社区市场页面。"""
     url = str(body.get("url") or "").strip()
@@ -2658,6 +2726,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send_json(200, api_history_append(body))
             if path == "/api/history/clear":
                 return self._send_json(200, api_history_clear(body))
+            if path == "/api/market-history":
+                return self._send_json(200, api_market_history(body))
             if path == "/api/secrets/save":
                 return self._send_json(200, api_secrets_save(body))
             if path == "/api/secrets/load":

@@ -529,6 +529,30 @@ textarea#inp-cookie { width: 100%; resize: vertical; font-family: Consolas, mono
 }
 .toast.err { border-color: var(--bad); color: var(--bad); }
 
+/* ---------- 概览 ---------- */
+.ov-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 0 12px; }
+.ov-range { display: inline-flex; border: 1px solid var(--border); border-radius: 9px; overflow: hidden; background: var(--surface-2); }
+.ov-range-btn { border: 0; background: transparent; color: var(--muted); padding: 5px 12px; font: inherit; cursor: pointer; }
+.ov-range-btn + .ov-range-btn { border-left: 1px solid var(--border); }
+.ov-range-btn.active { background: var(--accent-2); color: #fff; }
+.ov-monthnav { display: inline-flex; align-items: center; gap: 6px; }
+.ov-period { min-width: 78px; text-align: center; font-weight: 700; font-size: 13px; }
+.ov-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.ov-card { border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); padding: 12px 14px; }
+.ov-label { color: var(--muted); font-size: 12px; }
+.ov-num { font-size: 24px; font-weight: 800; margin-top: 5px; letter-spacing: -.02em; }
+.ov-num.ov-good { color: var(--good); }
+.ov-num.ov-bad { color: var(--bad); }
+.ov-sub { color: var(--muted); font-size: 11px; margin-top: 4px; }
+.ov-section-title { margin: 18px 0 8px; font-size: 13px; font-weight: 800; color: var(--text-2); }
+.ov-section-title .muted { font-weight: 400; font-size: 11px; margin-left: 8px; }
+.ov-table-wrap { max-height: 260px; }
+.ov-chart { border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); padding: 10px 8px 4px; overflow: hidden; }
+.ov-svg { width: 100%; height: auto; display: block; font-size: 10px; }
+.ov-trend-meta { font-size: 11px; margin-top: 6px; }
+.ov-empty { color: var(--muted); font-size: 12px; padding: 10px 2px; }
+@media (max-width: 900px) { .ov-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
 @media (max-width: 1180px) {
   .rule-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

@@ -36,6 +36,7 @@
   <symbol id="i-shield" viewBox="0 0 16 16"><path d="M8 1.8 13 3.7v3.8c0 3.1-2.1 5.6-5 6.7-2.9-1.1-5-3.6-5-6.7V3.7L8 1.8Z"/></symbol>
   <symbol id="i-edit" viewBox="0 0 16 16"><path d="m10.8 2.9 2.3 2.3-7.4 7.4-2.8.5.5-2.8 7.4-7.4Z"/></symbol>
   <symbol id="i-log" viewBox="0 0 16 16"><path d="M3 4h10M3 8h7M3 12h10"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 16 16"><path d="M2.3 13.3h11.4M3.8 11.2V6.6M7.1 11.2V3.8M10.4 11.2V7.4M13.5 11.2V2.8"/></symbol>
   <symbol id="i-eye" viewBox="0 0 16 16"><path d="M1.5 8s2.4-4.2 6.5-4.2S14.5 8 14.5 8s-2.4 4.2-6.5 4.2S1.5 8 1.5 8Z"/><circle cx="8" cy="8" r="1.9"/></symbol>
 </svg>
 
@@ -191,6 +192,10 @@
 
   <section class="card card-tabs" id="card-workspace">
     <div class="tab-bar" role="tablist">
+      <button type="button" class="tab-btn" data-tab="overview" role="tab">
+        <svg class="i"><use href="#i-chart"></use></svg>
+        <span>概览</span>
+      </button>
       <button type="button" class="tab-btn active" data-tab="inventory" role="tab">
         <svg class="i"><use href="#i-box"></use></svg>
         <span>库存清单</span>
@@ -206,6 +211,58 @@
         <span>操作历史</span>
         <span id="history-count-badge" class="badge">0</span>
       </button>
+    </div>
+
+    <!-- Tab 0: 概览 -->
+    <div class="tab-pane" id="pane-overview" hidden>
+      <div class="ov-toolbar">
+        <div class="ov-range" role="group" aria-label="统计范围">
+          <button type="button" class="ov-range-btn" data-ov-range="week">本周</button>
+          <button type="button" class="ov-range-btn active" data-ov-range="month">本月</button>
+          <button type="button" class="ov-range-btn" data-ov-range="year">本年</button>
+          <button type="button" class="ov-range-btn" data-ov-range="all">全部</button>
+        </div>
+        <span class="ov-monthnav">
+          <button type="button" id="ov-prev" class="btn sm ghost">‹ 上个月</button>
+          <span id="ov-period" class="ov-period">本月</span>
+          <button type="button" id="ov-next" class="btn sm ghost">下个月 ›</button>
+        </span>
+        <button type="button" id="btn-ov-refresh" class="btn sm"><svg class="i"><use href="#i-refresh"></use></svg><span>刷新统计</span></button>
+        <span id="ov-status" class="status-text"></span>
+      </div>
+      <div class="ov-cards">
+        <div class="ov-card">
+          <div class="ov-label">卖出收入</div>
+          <div id="ov-sell" class="ov-num ov-good">¥0.00</div>
+          <div id="ov-sell-sub" class="ov-sub">0 笔</div>
+        </div>
+        <div class="ov-card">
+          <div class="ov-label">买入支出</div>
+          <div id="ov-buy" class="ov-num ov-bad">¥0.00</div>
+          <div id="ov-buy-sub" class="ov-sub">0 笔</div>
+        </div>
+        <div class="ov-card">
+          <div class="ov-label">净收支</div>
+          <div id="ov-net" class="ov-num">¥0.00</div>
+          <div id="ov-net-sub" class="ov-sub">收入 − 支出</div>
+        </div>
+        <div class="ov-card">
+          <div class="ov-label">交易笔数</div>
+          <div id="ov-count" class="ov-num">0</div>
+          <div id="ov-count-sub" class="ov-sub">0 件物品 · 0 个年份</div>
+        </div>
+      </div>
+      <div class="ov-section-title">游戏及 DLC 花费 <span id="ov-spend-meta" class="muted"></span></div>
+      <div id="ov-spend-wrap" class="table-wrap ov-table-wrap" hidden>
+        <table>
+          <thead><tr><th>名称</th><th class="num">单价</th><th class="num">数量</th><th>日期</th><th class="num">游戏花费</th></tr></thead>
+          <tbody id="ov-spend-tbody"></tbody>
+        </table>
+      </div>
+      <div id="ov-spend-empty" class="empty">该时间段没有买入记录。</div>
+      <div class="ov-section-title">收支趋势 · 各游戏总览</div>
+      <div id="ov-chart" class="ov-chart"></div>
+      <div id="ov-trend-meta" class="ov-trend-meta muted"></div>
     </div>
 
     <!-- Tab 1: 库存清单 -->
