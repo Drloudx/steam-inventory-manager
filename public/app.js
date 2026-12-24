@@ -1090,6 +1090,7 @@
       if (cached && cached.length) {
         $('#load-status').textContent = '更新游戏列表失败，保留缓存 ' + state.games.length + ' 个游戏（' + sec + '）';
         toast('更新游戏列表失败，已保留上次缓存', 'err');
+        if (sel.value) await useGameSelect();
       } else {
         sel.innerHTML = '<option value="">读取游戏列表失败（重试）</option>';
         toast('读取游戏列表失败: ' + (lastErr && lastErr.message ? lastErr.message : lastErr), 'err');
@@ -1103,6 +1104,13 @@
     fillGameSelect(state.games, keepVal);
     $('#load-status').textContent = '已读取 ' + state.games.length + ' 个有库存的游戏（' + sec + '）';
     $('#load-status').className = 'status-text';
+    // 少点一步：恢复了上次游戏（或只有一个游戏）时，直接自动加载库存到查价，不再等用户点「加载库存」
+    if (!sel.value && state.games.length) {
+      // 没恢复过上次游戏：默认挑件数最多的那个（1 个游戏时当然就是它）
+      var pickGame = state.games.slice().sort(function (a, b) { return (b.asset_count || 0) - (a.asset_count || 0); })[0];
+      if (pickGame) { sel.value = pickGame.appid + '|' + pickGame.contextid; fillGameSelect(state.games, sel.value); }
+    }
+    if (sel.value) await useGameSelect();
   }
 
   function fillGameSelect(games, restoreVal) {
@@ -1767,7 +1775,7 @@
     $('#listings-status').textContent = '下架完成：成功 ' + ok + '，失败 ' + fail;
     toast('下架完成：成功 ' + ok + '，失败 ' + fail, fail && !ok ? 'err' : '');
     renderListings();
-    if (ok > 0 && state.appid) await loadInventory({ preserveBooks: true, preserveSelection: true });
+    if (ok > 0) await syncAfterMarketAction('下架后自动同步');
   }
 
   async function repriceListing(id, val, opts) {
@@ -1827,6 +1835,7 @@
       if (!opts.inBulk) toast('改价失败: ' + e.message, 'err');
     }
     if (!opts.inBulk) { state.listingsBusy = false; $('#btn-load-listings').disabled = false; updateCancelBtn(); renderListings(); }
+    if (!opts.inBulk && res.result === 'ok') { try { await syncAfterMarketAction('改价后自动同步'); } catch (e) {} }
     return res;
   }
 
@@ -1909,6 +1918,7 @@
     if (pendCnt > 0 && state.identityByAccount[state.steamid]) {
       await autoConfirmPending({ silent: true });
     }
+    if (okCnt || pendCnt) { try { await syncAfterMarketAction('批量改价后自动同步'); } catch (e) {} }
   }
 
   // ------------------------------------------------------------ 操作历史
