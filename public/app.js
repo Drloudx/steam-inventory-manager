@@ -267,6 +267,11 @@
     return cookie.replace(/\s+$/, '') + '; sessionid=' + hex;
   }
 
+  function steamidFromCookie(cookie) {
+    var m = /steamLoginSecure=(\d{17})/.exec(cookie || '');
+    return m ? m[1] : '';
+  }
+
   function debounce(fn, ms) {
     var h = null;
     return function () {
@@ -691,11 +696,21 @@
     });
   }
 
+  function tsCurrencyName(id) {
+    var n = Number(id) || 0;
+    if (n >= 2000) n = n - 2000;
+    try {
+      var m = window.SteamPricing && window.SteamPricing.CURRENCY_CODE;
+      if (m && m[n]) return m[n];
+    } catch (e) {}
+    return (state.wallet && state.wallet.currencyCode) || 'CNY';
+  }
+
   function tsAggregate(list) {
     var groups = {};
     list.forEach(function (x) {
       var k = String(x.appid || 0);
-      if (!groups[k]) groups[k] = { appid: k, name: state.appNames[k] || ('AppID ' + k), currency: 'CNY', buyCount: 0, buyCents: 0, saleCount: 0, saleCents: 0 };
+      if (!groups[k]) groups[k] = { appid: k, name: state.appNames[k] || ('AppID ' + k), currency: tsCurrencyName(x.currencyid), buyCount: 0, buyCents: 0, saleCount: 0, saleCents: 0 };
       var g = groups[k];
       if (x.type === 'sale') { g.saleCount++; g.saleCents += (x.cents || 0); }
       else { g.buyCount++; g.buyCents += (x.cents || 0); }
@@ -709,6 +724,9 @@
   function renderTradeStats() {
     tsSetQuickActive();
     var list = tsFilteredList();
+    var cc = (list[0] && tsCurrencyName(list[0].currencyid)) || (state.wallet && state.wallet.currencyCode) || 'CNY';
+    var bl = $('#ts-buy').previousElementSibling, sl = $('#ts-sell').previousElementSibling, nl = $('#ts-net').previousElementSibling;
+    if (bl) bl.textContent = '买入 · ' + cc; if (sl) sl.textContent = '卖出 · ' + cc; if (nl) nl.textContent = '净收支 · ' + cc;
     var buyCents = 0, saleCents = 0;
     list.forEach(function (x) { if (x.type === 'sale') saleCents += (x.cents || 0); else buyCents += (x.cents || 0); });
     $('#ts-buy').textContent = money(buyCents);
@@ -2664,7 +2682,7 @@
     } catch (e) {
       // 钱包接口偶尔抽风/超时，不代表刚登录拿到的 Cookie 无效：先把 Cookie 存下来，别把扫码登录白丢了
       if (cookie) {
-        var fbSid = state.steamid || '';
+        var fbSid = steamidFromCookie(cookie) || state.steamid || '';
         if (fbSid) {
           state.cookie = cookie;
           state.cookiesByAccount[fbSid] = cookie;
