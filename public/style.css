@@ -557,6 +557,15 @@ textarea#inp-cookie { width: 100%; resize: vertical; font-family: Consolas, mono
 .ov-tip .tt-bad { color: var(--bad); }
 .ov-trend-meta { font-size: 11px; margin-top: 6px; }
 .ov-empty { color: var(--muted); font-size: 12px; padding: 10px 2px; }
+#pane-overview.ov-busy { position: relative; }
+#pane-overview.ov-busy > * { opacity: .45; filter: grayscale(.2); pointer-events: none; user-select: none; }
+#pane-overview.ov-busy::after {
+  content: "正在后台拉取账号市场历史，请稍候…";
+  display: block; width: max-content; max-width: 90%; margin: 0;
+  padding: 6px 14px; border-radius: 99px; background: var(--surface-3);
+  border: 1px solid var(--accent); color: var(--text); font-size: 12px;
+  position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 20;
+}
 
 /* ---------- 交易统计（按游戏） ---------- */
 .ts-filters { display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap; padding: 6px 0 12px; }

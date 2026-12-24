@@ -1899,9 +1899,11 @@ def _mh_load_cache(steamid):
     return None
 
 
-def _mh_save_cache(steamid, items, total, partial):
+def _mh_save_cache(steamid, items, total, partial, next_offset=None):
+    if next_offset is None:
+        next_offset = len(items)
     obj = {"items": items, "total": int(total or len(items)), "partial": bool(partial),
-           "fetchedAt": int(time.time())}
+           "nextOffset": int(next_offset), "fetchedAt": int(time.time())}
     _market_history_cache[steamid] = obj
     try:
         _atomic_write_json(_mh_cache_path(steamid), obj)
@@ -1931,16 +1933,27 @@ def api_market_history(body):
         return dict(cached, ok=True, newCount=0)
 
     if want_full:
-        raw = []
-        total = 0
-        for page in range(60):
-            items, total = _mh_page(cookie, page * 50, 50)
-            raw.extend(items)
-            if not items or len(items) < 50 or (total and len(raw) >= total):
-                break
-            time.sleep(0.6)  # 防 429
-        out = _mh_normalize(raw)
-        return dict(_mh_save_cache(steamid, out, total or len(out), False), ok=True, newCount=len(out))
+        out = list((cached or {}).get("items") or [])
+        total = int((cached or {}).get("total") or 0)
+        if cached and not cached.get("partial") and out:
+            return dict(cached, ok=True, newCount=0)  # 已全量
+        start = int((cached or {}).get("nextOffset") or len(out)) if (cached and cached.get("partial")) else 0
+        start = min(start, len(out))
+        off = start
+        try:
+            while True:
+                items, total = _mh_page(cookie, off, 50)
+                out.extend(_mh_normalize(items))
+                off += len(items)
+                _mh_save_cache(steamid, out, total or len(out), True, off)  # 每页落盘，429 后接着拉
+                if not items or len(items) < 50 or (total and off >= total):
+                    break
+                time.sleep(0.6)  # 防 429
+        except Exception:
+            _mh_save_cache(steamid, out, total or len(out), True, off)
+            raise
+        return dict(_mh_save_cache(steamid, out, total or len(out), False, len(out)),
+                    ok=True, newCount=len(out) - start)
 
     old = (cached or {}).get("items") or []
     if not old:

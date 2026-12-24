@@ -476,6 +476,14 @@
     return { from: Math.floor(a.getTime() / 1000), to: Math.floor(b.getTime() / 1000), fromD: a, toD: b, label: label };
   }
 
+  function ovUpdateBusyUI() {
+    var pane = $('#pane-overview');
+    if (!pane) return;
+    var busy = !!(state.overviewLoading || state.ovQueueBusy);
+    pane.classList.toggle('ov-busy', busy);
+    pane.setAttribute('aria-busy', busy ? 'true' : 'false');
+  }
+
   async function loadOverview(force) {
     if (!state.steamid) { $('#ov-status').textContent = '先选一个账号'; return; }
     var reqSid = state.steamid;
@@ -483,6 +491,7 @@
     if (!force && state.overviewLoadedFor === key) { renderOverview(); return; }
     var mySeq = ++state.overviewSeq;
     state.overviewLoading = true;
+    ovUpdateBusyUI();
     $('#ov-status').textContent = '读取 Steam 市场历史…'; $('#ov-status').className = 'status-text';
     try {
       var j = await post('/api/market-history', { steamid: reqSid, cookie: state.cookie || '', force: !!force });
@@ -505,6 +514,7 @@
       if (mySeq === state.overviewSeq) {
         state.overviewLoading = false;
         $('#btn-ov-full').disabled = !state.ovPartial;
+        ovUpdateBusyUI();
       }
     }
   }
@@ -514,6 +524,7 @@
     var reqSid = state.steamid;
     var mySeq = ++state.overviewSeq;
     state.overviewLoading = true;
+    ovUpdateBusyUI();
     $('#btn-ov-full').disabled = true;
     $('#ov-status').textContent = '正在拉全部历史（分页防限流，约 20-30 秒）…';
     $('#ov-status').className = 'status-text';
@@ -534,6 +545,7 @@
       if (mySeq === state.overviewSeq) {
         state.overviewLoading = false;
         $('#btn-ov-full').disabled = !state.ovPartial;
+        ovUpdateBusyUI();
       }
     }
   }
@@ -559,6 +571,7 @@
     if (state.ovQueueBusy) return;
     state.ovQueueBusy = true;
     $('#btn-ov-queue').disabled = true;
+    ovUpdateBusyUI();
     try {
       while (state.ovQueue.length) {
         var wait = 3000 - (Date.now() - state.ovQueueLastAt);
@@ -599,6 +612,7 @@
     } finally {
       state.ovQueueBusy = false;
       $('#btn-ov-queue').disabled = false;
+      ovUpdateBusyUI();
     }
   }
 
