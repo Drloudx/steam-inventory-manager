@@ -89,6 +89,8 @@
     ovMonthOffset: 0,
     ovPartial: false,
     ovTotal: 0,
+    ovApp: 'all',
+    appNames: {},
     activeTab: 'inventory',
     loginSessionId: '',
     loginCancelRequested: false,
@@ -449,6 +451,7 @@
       $('#ov-status').textContent = state.ovPartial
         ? ('已读最近 ' + state.marketHistory.length + ' 条 / 共 ' + state.ovTotal + ' 条（点「拉全部历史」补齐）')
         : ('已读取 ' + state.marketHistory.length + ' 条市场记录' + (j.newCount ? '（新增 ' + j.newCount + ' 条）' : ''));
+      ovLoadAppNames();
       renderOverview();
     } catch (e) {
       $('#ov-status').textContent = e.message; $('#ov-status').className = 'status-text err';
@@ -473,6 +476,7 @@
       state.ovTotal = Number(j.total || state.marketHistory.length || 0);
       state.overviewLoadedFor = state.steamid + '|' + (state.cookie ? '1' : '0');
       $('#ov-status').textContent = '已拉全部 ' + state.marketHistory.length + ' 条市场记录';
+      ovLoadAppNames();
       renderOverview();
     } catch (e) {
       $('#ov-status').textContent = e.message; $('#ov-status').className = 'status-text err';
@@ -504,13 +508,15 @@
     }
     var idx = {}; keys.forEach(function (k, i) { idx[k] = i; });
     var sell = keys.map(function () { return 0; }), buy = keys.map(function () { return 0; });
+    var sellCount = keys.map(function () { return 0; }), buyCount = keys.map(function () { return 0; });
     list.forEach(function (x) {
       var dt = new Date(x.ts * 1000);
       var k = isMonthly ? (dt.getFullYear() + '-' + (dt.getMonth() + 1)) : (dt.getFullYear() + '-' + (dt.getMonth() + 1) + '-' + dt.getDate());
       var i = idx[k]; if (i == null) return;
-      if (x.type === 'sale') sell[i] += x.cents; else buy[i] += x.cents;
+      if (x.type === 'sale') { sell[i] += x.cents; sellCount[i]++; } else { buy[i] += x.cents; buyCount[i]++; }
     });
-    return { labels: labels, sell: sell, buy: buy, net: sell.map(function (v, i) { return v - buy[i]; }) };
+    return { labels: labels, sell: sell, buy: buy, sellCount: sellCount, buyCount: buyCount,
+             net: sell.map(function (v, i) { return v - buy[i]; }) };
   }
 
   function ovChartSvg(b) {
@@ -531,6 +537,7 @@
       var pts = arr.map(function (v, i) { return x(i).toFixed(1) + ',' + y(v).toFixed(1); }).join(' ');
       return '<polyline points="' + pts + '" fill="none" stroke="' + color + '" stroke-width="2"' + (dash ? ' stroke-dasharray="4 3"' : '') + '/>';
     }
+    parts.push('<line class="ov-cross" x1="0" y1="' + T + '" x2="0" y2="' + (H - B) + '" stroke="var(--accent)" stroke-dasharray="3 3" visibility="hidden"/>');
     parts.push(line(b.sell, 'var(--good)', true));
     parts.push(line(b.buy, 'var(--bad)', true));
     parts.push(line(b.net, 'var(--accent)', false));
@@ -538,18 +545,51 @@
       if (n > 16 && i % Math.ceil(n / 10) !== 0) continue;
       parts.push('<text x="' + x(i).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="middle" fill="var(--muted)">' + esc(b.labels[i]) + '</text>');
     }
+    var step = n > 1 ? (W - L - R) / (n - 1) : (W - L - R);
+    for (var hi = 0; hi < n; hi++) {
+      parts.push('<rect class="ov-hit" data-i="' + hi + '" x="' + (x(hi) - Math.max(step / 2, 4)).toFixed(1) + '" y="' + T
+        + '" width="' + Math.max(step, 8).toFixed(1) + '" height="' + (H - T - B) + '" fill="transparent"/>');
+    }
     parts.push('</svg>');
     return '<div class="ov-legend"><span>┄ 卖出收入</span><span style="color:var(--bad)">┄ 买入支出</span><span style="color:var(--accent)">— 净额</span></div>' + parts.join('');
+  }
+
+  function ovFillAppFilter() {
+    var sel = $('#ov-app-filter');
+    if (!sel) return;
+    var counts = {};
+    (state.marketHistory || []).forEach(function (x) { if (x.appid) counts[x.appid] = (counts[x.appid] || 0) + 1; });
+    var ids = Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a]; });
+    var cur = state.ovApp || 'all';
+    sel.innerHTML = '<option value="all">全部游戏</option>' + ids.map(function (id) {
+      return '<option value="' + esc(id) + '">' + esc(state.appNames[id] || ('AppID ' + id)) + '（' + counts[id] + '）</option>';
+    }).join('');
+    sel.value = ids.indexOf(cur) >= 0 ? cur : 'all';
+    if (sel.value !== cur) state.ovApp = sel.value;
+  }
+
+  async function ovLoadAppNames() {
+    var ids = {};
+    (state.marketHistory || []).forEach(function (x) { if (x.appid && !state.appNames[x.appid]) ids[x.appid] = 1; });
+    var arr = Object.keys(ids);
+    if (!arr.length) return;
+    try {
+      var j = await post('/api/app-names', { appids: arr });
+      Object.assign(state.appNames, j.names || {});
+      ovFillAppFilter();
+    } catch (e) {}
   }
 
   function renderOverview() {
     var r = ovRangeInfo();
     $('#ov-period').textContent = r.label;
     $$('.ov-range-btn').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-ov-range') === state.ovRange); });
+    ovFillAppFilter();
     var nav = (state.ovRange === 'month');
     $('#ov-prev').style.visibility = nav ? '' : 'hidden';
     $('#ov-next').style.visibility = nav ? '' : 'hidden';
     var list = (state.marketHistory || []).filter(function (x) { return x.ts >= r.from && x.ts < r.to; });
+    if (state.ovApp && state.ovApp !== 'all') list = list.filter(function (x) { return String(x.appid) === String(state.ovApp); });
     var sale = list.filter(function (x) { return x.type === 'sale'; });
     var buy = list.filter(function (x) { return x.type === 'buy'; });
     var sellCents = sale.reduce(function (a, x) { return a + (x.cents || 0); }, 0);
@@ -586,6 +626,20 @@
     $('#ov-chart').innerHTML = list.length ? ovChartSvg(b) : '<div class="ov-empty">该时间段暂无 Steam 市场交易记录（先确认已登录并有市场历史）。</div>';
     var days = {}; list.forEach(function (x) { days[ovFmtDate(x.ts)] = 1; });
     $('#ov-trend-meta').textContent = r.label + ' · ' + Object.keys(days).length + ' 天有交易 · 收入 ' + money(sellCents) + ' / 支出 ' + money(buyCents) + ' / 净 ' + (net >= 0 ? '+' : '-') + money(Math.abs(net));
+    state.ovBuckets = b;
+    var tx = list.slice().sort(function (a, b2) { return b2.ts - a.ts; }).slice(0, 100);
+    $('#ov-tx-meta').textContent = list.length ? ('共 ' + list.length + ' 条，显示最近 ' + tx.length + ' 条') : '';
+    $('#ov-tx-tbody').innerHTML = tx.map(function (x) {
+      var d = new Date(x.ts * 1000);
+      var ds = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
+        + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+      var isSale = x.type === 'sale';
+      return '<tr><td class="muted">' + esc(ds) + '</td><td><span class="st ' + (isSale ? 'st-ok' : 'st-pending') + '">' + (isSale ? '卖出' : '买入') + '</span></td>'
+        + '<td class="name-cell"><div class="nm">' + esc(x.name || x.market_hash_name || '—') + '</div></td>'
+        + '<td class="num">' + (isSale ? '+' : '−') + money(x.cents || 0) + '</td></tr>';
+    }).join('');
+    $('#ov-tx-wrap').hidden = !tx.length;
+    $('#ov-tx-empty').style.display = tx.length ? 'none' : '';
   }
 
   // ------------------------------------------------------------ Tab 切换
@@ -1352,7 +1406,7 @@
     state.items = []; state.books = {}; state.selected = new Set();
     state.listings = []; state.listingSelected = new Set(); state.listingBooks = {};
     state.listingsLoadedFor = ''; state.invLoadedFor = '';
-    state.overviewLoadedFor = ''; state.marketHistory = [];
+    state.overviewLoadedFor = ''; state.marketHistory = []; state.ovApp = 'all';
     state.games = [];
     $('#inp-game').innerHTML = '<option value="">— 请选择游戏 —</option>';
     syncCurrencyUI();
@@ -2886,6 +2940,31 @@
     $('#btn-ov-refresh').addEventListener('click', function () { loadOverview(true); });
     $('#btn-ov-full').addEventListener('click', loadOverviewFull);
     $('#btn-ov-full').disabled = !state.ovPartial;
+    $('#ov-app-filter').addEventListener('change', function () { state.ovApp = this.value || 'all'; renderOverview(); });
+    $('#ov-chart').addEventListener('mousemove', function (e) {
+      var hit = e.target && e.target.closest ? e.target.closest('.ov-hit') : null;
+      var tip = $('#ov-tip');
+      var b = state.ovBuckets;
+      if (!hit || !b) { tip.hidden = true; return; }
+      var i = Number(hit.getAttribute('data-i'));
+      var sc = b.sell[i] || 0, bc = b.buy[i] || 0;
+      tip.innerHTML = '<div class="tt-date">' + esc(b.labels[i]) + '</div>'
+        + '<div class="tt-row tt-good">卖出 ' + money(sc) + ' · ' + (b.sellCount[i] || 0) + ' 笔</div>'
+        + '<div class="tt-row tt-bad">买入 ' + money(bc) + ' · ' + (b.buyCount[i] || 0) + ' 笔</div>'
+        + '<div class="tt-row">净额 ' + ((sc - bc) >= 0 ? '+' : '-') + money(Math.abs(sc - bc)) + '</div>';
+      tip.hidden = false;
+      tip.style.left = Math.min(window.innerWidth - 180, e.clientX + 14) + 'px';
+      tip.style.top = Math.max(8, e.clientY - 10) + 'px';
+      var cross = $('#ov-chart').querySelector('.ov-cross');
+      if (cross) {
+        var cx = Number(hit.getAttribute('x')) + Number(hit.getAttribute('width')) / 2;
+        cross.setAttribute('x1', cx); cross.setAttribute('x2', cx); cross.setAttribute('visibility', 'visible');
+      }
+    });
+    $('#ov-chart').addEventListener('mouseleave', function () {
+      var tip = $('#ov-tip'); if (tip) tip.hidden = true;
+      var cross = $('#ov-chart').querySelector('.ov-cross'); if (cross) cross.setAttribute('visibility', 'hidden');
+    });
 
     // 定价模式
     $$('input[name="pricemode"]').forEach(function (r) {

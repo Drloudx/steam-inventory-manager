@@ -547,8 +547,14 @@ textarea#inp-cookie { width: 100%; resize: vertical; font-family: Consolas, mono
 .ov-section-title { margin: 18px 0 8px; font-size: 13px; font-weight: 800; color: var(--text-2); }
 .ov-section-title .muted { font-weight: 400; font-size: 11px; margin-left: 8px; }
 .ov-table-wrap { max-height: 260px; }
-.ov-chart { border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); padding: 10px 8px 4px; overflow: hidden; }
+.ov-chart { border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); padding: 10px 8px 4px; overflow: hidden; position: relative; }
 .ov-svg { width: 100%; height: auto; display: block; font-size: 10px; }
+.ov-hit { cursor: crosshair; }
+.ov-tip { position: fixed; z-index: 300; pointer-events: none; min-width: 130px; padding: 8px 10px; border-radius: 8px; background: var(--surface-3); border: 1px solid var(--accent); box-shadow: var(--shadow); font-size: 11.5px; line-height: 1.55; white-space: nowrap; }
+.ov-tip .tt-date { color: var(--text); font-weight: 800; font-size: 12px; }
+.ov-tip .tt-row { color: var(--text-2); }
+.ov-tip .tt-good { color: var(--good); }
+.ov-tip .tt-bad { color: var(--bad); }
 .ov-trend-meta { font-size: 11px; margin-top: 6px; }
 .ov-empty { color: var(--muted); font-size: 12px; padding: 10px 2px; }
 @media (max-width: 900px) { .ov-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

@@ -1972,6 +1972,44 @@ def api_market_history(body):
                 ok=True, newCount=len(new))
 
 
+_app_name_cache = {}
+
+
+def api_app_names(body):
+    """把 appid 批量换成 Steam 商店游戏名（概览的「按游戏筛选」用）。"""
+    ids = body.get("appids") if isinstance(body.get("appids"), list) else []
+    out = {}
+    for raw in ids:
+        try:
+            appid = int(raw)
+        except Exception:
+            continue
+        if appid <= 0:
+            continue
+        if str(appid) in _app_name_cache:
+            out[str(appid)] = _app_name_cache[str(appid)]
+            continue
+        name = ""
+        try:
+            # 商店 appdetails 不走 steamcommunity 的 Chrome 兜底（跨域会被 CORS 挡）；直接 URL 可用
+            req = Request("https://store.steampowered.com/api/appdetails?appids=%d&l=schinese&cc=CN" % appid,
+                          headers={"User-Agent": UA, "Accept-Language": "zh-CN,zh;q=0.9"})
+            with urlopen(req, timeout=12) as r:
+                j = json.loads(r.read().decode("utf-8", "replace"))
+            name = ((j.get(str(appid)) or {}).get("data") or {}).get("name") or ""
+        except Exception:
+            try:
+                st, text = steam_fetch("https://store.steampowered.com/api/appdetails?appids=%d&l=schinese&cc=CN" % appid)
+                name = ((json.loads(text).get(str(appid)) or {}).get("data") or {}).get("name") or ""
+            except Exception:
+                pass
+        if not name:
+            name = "AppID %d" % appid
+        _app_name_cache[str(appid)] = name
+        out[str(appid)] = name
+    return {"ok": True, "names": out}
+
+
 def api_open_url(body):
     """安全地用默认浏览器打开 Steam 社区市场页面。"""
     url = str(body.get("url") or "").strip()
@@ -2806,6 +2844,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send_json(200, api_history_clear(body))
             if path == "/api/market-history":
                 return self._send_json(200, api_market_history(body))
+            if path == "/api/app-names":
+                return self._send_json(200, api_app_names(body))
             if path == "/api/secrets/save":
                 return self._send_json(200, api_secrets_save(body))
             if path == "/api/secrets/load":

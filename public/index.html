@@ -227,6 +227,7 @@
           <span id="ov-period" class="ov-period">本月</span>
           <button type="button" id="ov-next" class="btn sm ghost">下个月 ›</button>
         </span>
+        <select id="ov-app-filter" title="按游戏筛选概览" style="max-width:200px"><option value="all">全部游戏</option></select>
         <button type="button" id="btn-ov-refresh" class="btn sm"><svg class="i"><use href="#i-refresh"></use></svg><span>刷新统计</span></button>
         <button type="button" id="btn-ov-full" class="btn sm ghost" title="首次完整拉取 Steam 市场历史（分页防限流，约 20-30 秒）">拉全部历史</button>
         <span id="ov-status" class="status-text"></span>
@@ -263,7 +264,16 @@
       <div id="ov-spend-empty" class="empty">该时间段没有买入记录。</div>
       <div class="ov-section-title">收支趋势 · 各游戏总览</div>
       <div id="ov-chart" class="ov-chart"></div>
+      <div id="ov-tip" class="ov-tip" hidden></div>
       <div id="ov-trend-meta" class="ov-trend-meta muted"></div>
+      <div class="ov-section-title">最近交易明细 <span id="ov-tx-meta" class="muted"></span></div>
+      <div id="ov-tx-wrap" class="table-wrap ov-table-wrap" hidden>
+        <table>
+          <thead><tr><th>时间</th><th>类型</th><th>物品</th><th class="num">金额</th></tr></thead>
+          <tbody id="ov-tx-tbody"></tbody>
+        </table>
+      </div>
+      <div id="ov-tx-empty" class="empty">该时间段没有交易记录。</div>
     </div>
 
     <!-- Tab 1: 库存清单 -->
