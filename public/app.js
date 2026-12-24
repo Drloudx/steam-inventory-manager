@@ -91,6 +91,10 @@
     ovTotal: 0,
     ovApp: 'all',
     appNames: {},
+    tradeSearch: '',
+    tradeFrom: '',
+    tradeTo: '',
+    tradeQuick: 'all',
     activeTab: 'inventory',
     loginSessionId: '',
     loginCancelRequested: false,
@@ -577,6 +581,7 @@
       var j = await post('/api/app-names', { appids: arr });
       Object.assign(state.appNames, j.names || {});
       ovFillAppFilter();
+      renderTradeStats();
     } catch (e) {}
   }
 
@@ -640,6 +645,117 @@
     }).join('');
     $('#ov-tx-wrap').hidden = !tx.length;
     $('#ov-tx-empty').style.display = tx.length ? 'none' : '';
+    renderTradeStats();
+  }
+
+  // ------------------------------------------------------------ 交易统计（按游戏）
+
+  function tsDateStr(d) {
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+  function tsSetQuickActive() {
+    $$('#ts-quick .ov-range-btn').forEach(function (b) {
+      b.classList.toggle('active', (b.getAttribute('data-ts-quick') || '') === state.tradeQuick);
+    });
+  }
+  function tsApplyQuick(kind) {
+    state.tradeQuick = kind || 'all';
+    if (state.tradeQuick === 'all') {
+      state.tradeFrom = ''; state.tradeTo = '';
+    } else {
+      var now = new Date(), from;
+      if (state.tradeQuick === 'year') from = new Date(now.getFullYear(), 0, 1);
+      else if (state.tradeQuick === 'month') from = new Date(now.getFullYear(), now.getMonth(), 1);
+      else from = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      state.tradeFrom = tsDateStr(from); state.tradeTo = tsDateStr(now);
+    }
+    $('#ts-from').value = state.tradeFrom; $('#ts-to').value = state.tradeTo;
+    tsSetQuickActive();
+    renderTradeStats();
+  }
+
+  function tsFilteredList() {
+    var q = (state.tradeSearch || '').trim().toLowerCase();
+    var from = state.tradeFrom ? (new Date(state.tradeFrom + 'T00:00:00').getTime() / 1000) : -Infinity;
+    var to = state.tradeTo ? (new Date(state.tradeTo + 'T23:59:59').getTime() / 1000) : Infinity;
+    return (state.marketHistory || []).filter(function (x) {
+      if (x.ts < from || x.ts > to) return false;
+      if (q) {
+        var gn = String(state.appNames[x.appid] || '').toLowerCase();
+        if (String(x.name || '').toLowerCase().indexOf(q) < 0 && gn.indexOf(q) < 0 && String(x.appid).indexOf(q) < 0) return false;
+      }
+      return true;
+    });
+  }
+
+  function tsAggregate(list) {
+    var groups = {};
+    list.forEach(function (x) {
+      var k = String(x.appid || 0);
+      if (!groups[k]) groups[k] = { appid: k, name: state.appNames[k] || ('AppID ' + k), currency: 'CNY', buyCount: 0, buyCents: 0, saleCount: 0, saleCents: 0 };
+      var g = groups[k];
+      if (x.type === 'sale') { g.saleCount++; g.saleCents += (x.cents || 0); }
+      else { g.buyCount++; g.buyCents += (x.cents || 0); }
+    });
+    var total = 0; Object.keys(groups).forEach(function (k) { total += groups[k].buyCents + groups[k].saleCents; });
+    var rows = Object.keys(groups).map(function (k) { var g = groups[k]; g.net = g.saleCents - g.buyCents; g.flow = g.buyCents + g.saleCents; g.share = total ? g.flow / total * 100 : 0; return g; });
+    rows.sort(function (a, b) { return b.flow - a.flow; });
+    return rows;
+  }
+
+  function renderTradeStats() {
+    tsSetQuickActive();
+    var list = tsFilteredList();
+    var buyCents = 0, saleCents = 0;
+    list.forEach(function (x) { if (x.type === 'sale') saleCents += (x.cents || 0); else buyCents += (x.cents || 0); });
+    $('#ts-buy').textContent = money(buyCents);
+    $('#ts-sell').textContent = money(saleCents);
+    var net = saleCents - buyCents;
+    $('#ts-net').textContent = (net >= 0 ? '+' : '-') + money(Math.abs(net));
+    $('#ts-net').style.color = net >= 0 ? 'var(--good)' : 'var(--bad)';
+    var rows = tsAggregate(list);
+    state.tsRows = rows;
+    state.tsList = list;
+    $('#ts-tbody').innerHTML = rows.map(function (g) {
+      return '<tr><td>' + esc(g.name) + '</td><td>' + esc(g.currency) + '</td><td class="num">' + g.buyCount
+        + '</td><td class="num">' + money(g.buyCents) + '</td><td class="num">' + g.saleCount + '</td><td class="num">' + money(g.saleCents)
+        + '</td><td class="num" style="color:' + (g.net >= 0 ? 'var(--good)' : 'var(--bad)') + '">' + (g.net >= 0 ? '+' : '-') + money(Math.abs(g.net))
+        + '</td><td><span class="ts-meter"><i style="width:' + Math.min(100, g.share).toFixed(1) + '%"></i></span><span class="ts-meter-txt">' + g.share.toFixed(1) + '%</span></td></tr>';
+    }).join('');
+    $('#ts-table-wrap').hidden = !rows.length;
+    $('#ts-empty').style.display = rows.length ? 'none' : '';
+    $('#ts-status').textContent = list.length ? ('筛选后 ' + list.length + ' 条 / 共 ' + (state.marketHistory || []).length + ' 条') : '';
+  }
+
+  function tsDownload(filename, text, mime) {
+    var blob = new Blob(['\uFEFF' + text], { type: mime || 'text/plain;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = filename;
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+  function tsCsvCell(v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }
+  function tsExportSummary() {
+    var rows = state.tsRows || tsAggregate(tsFilteredList());
+    var lines = ['游戏,币种,买入次数,买入金额,卖出次数,卖出金额,净收支'];
+    rows.forEach(function (g) {
+      lines.push([g.name, g.currency, g.buyCount, (g.buyCents / 100).toFixed(2), g.saleCount, (g.saleCents / 100).toFixed(2), (g.net / 100).toFixed(2)].map(tsCsvCell).join(','));
+    });
+    tsDownload('steam-trade-summary.csv', lines.join('\r\n'), 'text/csv;charset=utf-8');
+  }
+  function tsExportDetail() {
+    var list = state.tsList || tsFilteredList();
+    var lines = ['时间,类型,游戏,物品,appid,金额,币种'];
+    list.slice().sort(function (a, b) { return b.ts - a.ts; }).forEach(function (x) {
+      var d = new Date(x.ts * 1000);
+      var t = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+      lines.push([t, x.type === 'sale' ? '卖出' : '买入', state.appNames[x.appid] || ('AppID ' + x.appid), x.name || '', x.appid, (x.cents / 100).toFixed(2), 'CNY'].map(tsCsvCell).join(','));
+    });
+    tsDownload('steam-trade-detail.csv', lines.join('\r\n'), 'text/csv;charset=utf-8');
+  }
+  function tsExportJson() {
+    var list = state.tsList || tsFilteredList();
+    tsDownload('steam-trade-stats.json', JSON.stringify({ exportedAt: new Date().toISOString(), count: list.length, items: list }, null, 2), 'application/json;charset=utf-8');
   }
 
   // ------------------------------------------------------------ Tab 切换
@@ -648,11 +764,16 @@
     state.activeTab = tab;
     $$('.tab-btn').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-tab') === tab); });
     $('#pane-overview').hidden = tab !== 'overview';
+    $('#pane-trades').hidden = tab !== 'trades';
     $('#pane-inventory').hidden = tab !== 'inventory';
     $('#pane-listings').hidden = tab !== 'listings';
     $('#pane-history').hidden = tab !== 'history';
     if (tab === 'overview') {
       loadOverview(false);
+    } else if (tab === 'trades') {
+      if (!state.marketHistory.length) loadOverview(false);
+      else renderTradeStats();
+      ovLoadAppNames();
     } else if (tab === 'history') {
       loadHistory();
     } else if (tab === 'listings') {
@@ -2965,6 +3086,20 @@
       var tip = $('#ov-tip'); if (tip) tip.hidden = true;
       var cross = $('#ov-chart').querySelector('.ov-cross'); if (cross) cross.setAttribute('visibility', 'hidden');
     });
+    $('#ts-search').addEventListener('input', function () { state.tradeSearch = this.value || ''; renderTradeStats(); });
+    $$('#ts-quick .ov-range-btn').forEach(function (b) {
+      b.addEventListener('click', function () { tsApplyQuick(b.getAttribute('data-ts-quick') || 'all'); });
+    });
+    $('#ts-from').addEventListener('change', function () { state.tradeFrom = this.value || ''; state.tradeQuick = 'custom'; tsSetQuickActive(); renderTradeStats(); });
+    $('#ts-to').addEventListener('change', function () { state.tradeTo = this.value || ''; state.tradeQuick = 'custom'; tsSetQuickActive(); renderTradeStats(); });
+    $('#ts-reset').addEventListener('click', function () {
+      state.tradeSearch = ''; state.tradeQuick = 'all';
+      $('#ts-search').value = ''; $('#ts-from').value = ''; $('#ts-to').value = '';
+      tsApplyQuick('all');
+    });
+    $('#btn-ts-export-summary').addEventListener('click', tsExportSummary);
+    $('#btn-ts-export-detail').addEventListener('click', tsExportDetail);
+    $('#btn-ts-export-json').addEventListener('click', tsExportJson);
 
     // 定价模式
     $$('input[name="pricemode"]').forEach(function (r) {

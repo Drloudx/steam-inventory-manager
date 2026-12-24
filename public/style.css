@@ -557,6 +557,21 @@ textarea#inp-cookie { width: 100%; resize: vertical; font-family: Consolas, mono
 .ov-tip .tt-bad { color: var(--bad); }
 .ov-trend-meta { font-size: 11px; margin-top: 6px; }
 .ov-empty { color: var(--muted); font-size: 12px; padding: 10px 2px; }
+
+/* ---------- 交易统计（按游戏） ---------- */
+.ts-filters { display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap; padding: 6px 0 12px; }
+.ts-filters label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--muted); }
+.ts-filters input { min-width: 150px; }
+.ts-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.ts-card { border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); padding: 12px 14px; }
+.ts-label { color: var(--muted); font-size: 12px; }
+.ts-num { font-size: 24px; font-weight: 800; margin-top: 5px; letter-spacing: -.02em; }
+.ts-export { display: flex; gap: 8px; padding-top: 12px; }
+.ts-meter { width: 88px; height: 6px; background: var(--surface-3); border-radius: 99px; overflow: hidden; display: inline-block; vertical-align: middle; }
+.ts-meter i { display: block; height: 100%; background: var(--accent); border-radius: 99px; }
+.ts-meter-txt { font-size: 10px; color: var(--muted); margin-left: 5px; }
+@media (max-width: 900px) { .ts-cards { grid-template-columns: 1fr; } }
+
 @media (max-width: 900px) { .ov-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 @media (max-width: 1180px) {

@@ -211,6 +211,10 @@
         <span>操作历史</span>
         <span id="history-count-badge" class="badge">0</span>
       </button>
+      <button type="button" class="tab-btn" data-tab="trades" role="tab">
+        <svg class="i"><use href="#i-chart"></use></svg>
+        <span>交易统计</span>
+      </button>
     </div>
 
     <!-- Tab 0: 概览 -->
@@ -274,6 +278,40 @@
         </table>
       </div>
       <div id="ov-tx-empty" class="empty">该时间段没有交易记录。</div>
+    </div>
+
+    <!-- Tab 0b: 交易统计（按游戏） -->
+    <div class="tab-pane" id="pane-trades" hidden>
+      <div class="ts-filters">
+        <div class="ov-range" id="ts-quick" role="group" aria-label="快捷时间筛选">
+          <button type="button" class="ov-range-btn active" data-ts-quick="all">全部</button>
+          <button type="button" class="ov-range-btn" data-ts-quick="year">本年</button>
+          <button type="button" class="ov-range-btn" data-ts-quick="month">本月</button>
+          <button type="button" class="ov-range-btn" data-ts-quick="day">今日</button>
+        </div>
+        <label>游戏 / 物品搜索 <input id="ts-search" type="search" placeholder="输入游戏或物品名称"></label>
+        <label>开始日期 <input id="ts-from" type="date"></label>
+        <label>结束日期 <input id="ts-to" type="date"></label>
+        <button type="button" id="ts-reset" class="btn sm">重置筛选</button>
+        <span id="ts-status" class="status-text"></span>
+      </div>
+      <div class="ts-cards">
+        <div class="ts-card"><div class="ts-label">买入 · CNY</div><div id="ts-buy" class="ts-num">¥0.00</div></div>
+        <div class="ts-card"><div class="ts-label">卖出 · CNY</div><div id="ts-sell" class="ts-num">¥0.00</div></div>
+        <div class="ts-card"><div class="ts-label">净收支 · CNY</div><div id="ts-net" class="ts-num">¥0.00</div></div>
+      </div>
+      <div id="ts-table-wrap" class="table-wrap ov-table-wrap" hidden>
+        <table>
+          <thead><tr><th>游戏</th><th>币种</th><th class="num">买入次数</th><th class="num">买入金额</th><th class="num">卖出次数</th><th class="num">卖出金额</th><th class="num">净收支</th><th>占比</th></tr></thead>
+          <tbody id="ts-tbody"></tbody>
+        </table>
+      </div>
+      <div id="ts-empty" class="empty">没有符合筛选条件的交易记录。</div>
+      <div class="ts-export">
+        <button type="button" id="btn-ts-export-summary" class="btn sm">导出交易记录 CSV</button>
+        <button type="button" id="btn-ts-export-detail" class="btn sm ghost">导出明细 CSV</button>
+        <button type="button" id="btn-ts-export-json" class="btn sm ghost">存为 JSON</button>
+      </div>
     </div>
 
     <!-- Tab 1: 库存清单 -->
