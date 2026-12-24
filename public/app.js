@@ -87,6 +87,8 @@
     overviewLoading: false,
     ovRange: 'month',
     ovMonthOffset: 0,
+    ovPartial: false,
+    ovTotal: 0,
     activeTab: 'inventory',
     loginSessionId: '',
     loginCancelRequested: false,
@@ -441,14 +443,42 @@
     try {
       var j = await post('/api/market-history', { steamid: state.steamid, cookie: state.cookie || '', force: !!force });
       state.marketHistory = j.items || [];
+      state.ovPartial = !!j.partial;
+      state.ovTotal = Number(j.total || state.marketHistory.length || 0);
       state.overviewLoadedFor = key;
-      $('#ov-status').textContent = '已读取 ' + state.marketHistory.length + ' 条市场记录';
+      $('#ov-status').textContent = state.ovPartial
+        ? ('已读最近 ' + state.marketHistory.length + ' 条 / 共 ' + state.ovTotal + ' 条（点「拉全部历史」补齐）')
+        : ('已读取 ' + state.marketHistory.length + ' 条市场记录' + (j.newCount ? '（新增 ' + j.newCount + ' 条）' : ''));
       renderOverview();
     } catch (e) {
       $('#ov-status').textContent = e.message; $('#ov-status').className = 'status-text err';
       renderOverview();
     } finally {
       state.overviewLoading = false;
+      $('#btn-ov-full').disabled = !state.ovPartial;
+    }
+  }
+
+  async function loadOverviewFull() {
+    if (state.overviewLoading) return;
+    if (!state.steamid || !state.cookie) { $('#ov-status').textContent = '先登录/续期再拉历史'; return; }
+    state.overviewLoading = true;
+    $('#btn-ov-full').disabled = true;
+    $('#ov-status').textContent = '正在拉全部历史（分页防限流，约 20-30 秒）…';
+    $('#ov-status').className = 'status-text';
+    try {
+      var j = await post('/api/market-history', { steamid: state.steamid, cookie: state.cookie || '', full: true });
+      state.marketHistory = j.items || [];
+      state.ovPartial = !!j.partial;
+      state.ovTotal = Number(j.total || state.marketHistory.length || 0);
+      state.overviewLoadedFor = state.steamid + '|' + (state.cookie ? '1' : '0');
+      $('#ov-status').textContent = '已拉全部 ' + state.marketHistory.length + ' 条市场记录';
+      renderOverview();
+    } catch (e) {
+      $('#ov-status').textContent = e.message; $('#ov-status').className = 'status-text err';
+    } finally {
+      state.overviewLoading = false;
+      $('#btn-ov-full').disabled = !state.ovPartial;
     }
   }
 
@@ -2854,6 +2884,8 @@
     $('#ov-prev').addEventListener('click', function () { state.ovMonthOffset--; renderOverview(); });
     $('#ov-next').addEventListener('click', function () { state.ovMonthOffset++; renderOverview(); });
     $('#btn-ov-refresh').addEventListener('click', function () { loadOverview(true); });
+    $('#btn-ov-full').addEventListener('click', loadOverviewFull);
+    $('#btn-ov-full').disabled = !state.ovPartial;
 
     // 定价模式
     $$('input[name="pricemode"]').forEach(function (r) {

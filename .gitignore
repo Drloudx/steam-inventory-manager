@@ -9,6 +9,7 @@ login-profile/
 extra_accounts.json
 account_meta.json
 history.jsonl
+market_history_*.json
 secrets.dpapi
 ui_seed.json
 *.bak

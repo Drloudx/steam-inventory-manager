@@ -1829,45 +1829,11 @@ def api_history_list(q):
 _market_history_cache = {}
 
 
-def api_market_history(body):
-    """Steam 社区市场历史（QueryMyHistory）→ 概览用：sale 收款 / buy 支出。"""
-    steamid = str(body.get("steamid") or "").strip()
-    cookie = str(body.get("cookie") or "").strip()
-    if not re.fullmatch(r"\d{17}", steamid):
-        raise ValueError("SteamID 应为 17 位数字")
-    if not cookie:
-        raise ValueError("需要 Cookie（先登录/续期）")
-    force = bool(body.get("force"))
-    key = steamid + "|" + _cookie_hash(cookie)[:12]
-    hit = _market_history_cache.get(key)
-    if hit and not force and time.time() - hit["t"] < 300:
-        return hit["data"]
+def _mh_cache_path(steamid):
+    return os.path.join(_app_dir(), "market_history_%s.json" % str(steamid))
 
-    raw = []
-    total = 0
-    for page in range(60):
-        qp = json.dumps([page * 50, 50], ensure_ascii=False, separators=(",", ":"))
-        url = "https://steamcommunity.com/market/actions?q=QueryMyHistory&qp=" + quote(qp)
-        st, text = steam_fetch(url, headers=base_headers(cookie, {
-            "x-valve-request-type": "queryAction",
-            "X-Requested-With": "XMLHttpRequest",
-            "Accept": "application/json, text/plain, */*",
-        }))
-        if st == 429:
-            raise ValueError("Steam 限流 429，请稍后重试")
-        if st != 200:
-            raise ValueError("QueryMyHistory HTTP %d" % st)
-        try:
-            j = json.loads(text)
-        except Exception:
-            raise ValueError("QueryMyHistory 返回非 JSON")
-        root = j.get("data") if isinstance(j.get("data"), dict) else j
-        items = root.get("rgItems") or []
-        total = int(_num(root.get("cTotal"), total or 0))
-        raw.extend(items)
-        if not items or len(items) < 50 or (total and len(raw) >= total):
-            break
 
+def _mh_normalize(raw):
     out = []
     for it in raw:
         et = int(_num(it.get("event_type"), 0))
@@ -1882,16 +1848,128 @@ def api_market_history(body):
             typ = "buy"
             cents = int(_num(p.get("paid_amount"), 0)) + int(_num(p.get("paid_fee"), 0))
             cur = int(_num(p.get("currencyid"), 0))
+        lid = str((it.get("listing") or {}).get("listingid") or "")
         out.append({
+            "id": lid + "|" + str(et) + "|" + str(it.get("time_event") or ""),
             "type": typ, "ts": int(_num(it.get("time_event"), 0) / 1000),
             "name": d.get("name") or d.get("market_name") or "",
             "market_hash_name": d.get("market_hash_name") or "",
             "appid": int(_num(d.get("appid"), 0)), "cents": cents, "currencyid": cur,
         })
-    data = {"ok": True, "total": total or len(out), "items": out,
-            "fetchedAt": int(time.time())}
-    _market_history_cache[key] = {"t": time.time(), "data": data}
-    return data
+    return out
+
+
+def _mh_page(cookie, offset, count=50):
+    """取一页 QueryMyHistory；429 时等几秒重试（上限 3 次）。"""
+    last_err = None
+    for attempt in range(4):
+        qp = json.dumps([offset, count], ensure_ascii=False, separators=(",", ":"))
+        url = "https://steamcommunity.com/market/actions?q=QueryMyHistory&qp=" + quote(qp)
+        st, text = steam_fetch(url, headers=base_headers(cookie, {
+            "x-valve-request-type": "queryAction",
+            "X-Requested-With": "XMLHttpRequest",
+            "Accept": "application/json, text/plain, */*",
+        }))
+        if st == 429:
+            last_err = "Steam 限流 429，请稍后重试"
+            time.sleep(5 * (attempt + 1))
+            continue
+        if st != 200:
+            raise ValueError("QueryMyHistory HTTP %d" % st)
+        try:
+            j = json.loads(text)
+        except Exception:
+            raise ValueError("QueryMyHistory 返回非 JSON")
+        root = j.get("data") if isinstance(j.get("data"), dict) else j
+        return (root.get("rgItems") or []), int(_num(root.get("cTotal"), 0))
+    raise ValueError(last_err or "Steam 限流 429，请稍后重试")
+
+
+def _mh_load_cache(steamid):
+    if steamid in _market_history_cache:
+        return _market_history_cache[steamid]
+    try:
+        j = _read_json_file(_mh_cache_path(steamid), None)
+        if isinstance(j, dict) and isinstance(j.get("items"), list):
+            _market_history_cache[steamid] = j
+            return j
+    except Exception:
+        pass
+    return None
+
+
+def _mh_save_cache(steamid, items, total, partial):
+    obj = {"items": items, "total": int(total or len(items)), "partial": bool(partial),
+           "fetchedAt": int(time.time())}
+    _market_history_cache[steamid] = obj
+    try:
+        _atomic_write_json(_mh_cache_path(steamid), obj)
+    except Exception:
+        pass
+    return obj
+
+
+def api_market_history(body):
+    """Steam 社区市场历史（QueryMyHistory）→ 概览用：sale 收款 / buy 支出。
+
+    通常只做「增量」：先读缓存，点刷新只拉最新一页/几页，碰到上次看过的记录就停；
+    没有缓存时先拉最新 50 条（partial=true），点「拉全部历史」才分页补齐（每页 sleep 防 429）。
+    """
+    steamid = str(body.get("steamid") or "").strip()
+    cookie = str(body.get("cookie") or "").strip()
+    if not re.fullmatch(r"\d{17}", steamid):
+        raise ValueError("SteamID 应为 17 位数字")
+    if not cookie:
+        raise ValueError("需要 Cookie（先登录/续期）")
+    want_full = bool(body.get("full"))
+    force = bool(body.get("force"))
+    cached = _mh_load_cache(steamid)
+
+    # 只点开概览、没有要求刷新：有缓存直接返回
+    if cached is not None and not force and not want_full:
+        return dict(cached, ok=True, newCount=0)
+
+    if want_full:
+        raw = []
+        total = 0
+        for page in range(60):
+            items, total = _mh_page(cookie, page * 50, 50)
+            raw.extend(items)
+            if not items or len(items) < 50 or (total and len(raw) >= total):
+                break
+            time.sleep(0.6)  # 防 429
+        out = _mh_normalize(raw)
+        return dict(_mh_save_cache(steamid, out, total or len(out), False), ok=True, newCount=len(out))
+
+    old = (cached or {}).get("items") or []
+    if not old:
+        # 第一次：只先拿最新一页，避免一次 26 页被 Steam 限流
+        first, total = _mh_page(cookie, 0, 50)
+        return dict(_mh_save_cache(steamid, _mh_normalize(first), total, len(first) < total), ok=True,
+                    newCount=len(first))
+    old_ids = set(x.get("id") for x in old)
+    new = []
+    total = (cached or {}).get("total") or 0
+    page = 0
+    while page < 30:
+        raw, total = _mh_page(cookie, page * 50, 50)
+        norm = _mh_normalize(raw)
+        hit_old = False
+        for x in norm:
+            if x.get("id") in old_ids:
+                hit_old = True
+            else:
+                new.append(x)
+        if not raw or len(raw) < 50 or hit_old:
+            break
+        page += 1
+        if page < 30:
+            time.sleep(0.6)
+
+    merged = new + old
+    return dict(_mh_save_cache(steamid, merged, total or (cached or {}).get("total") or len(merged),
+                               bool((cached or {}).get("partial"))),
+                ok=True, newCount=len(new))
 
 
 def api_open_url(body):
